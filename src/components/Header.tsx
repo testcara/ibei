@@ -1,11 +1,11 @@
-import { BookOpen, Brain, BarChart3, LogIn, User, ChevronDown, FileText } from 'lucide-react';
+import { BookOpen, Brain, LogIn, User, ChevronDown, FileText } from 'lucide-react';
 import { useState } from 'react';
 import { useAuthStore } from '../store/authStore';
 import { StorageSettings } from './StorageSettings';
 
 interface HeaderProps {
-  activeTab: 'practice' | 'history' | 'originals';
-  onTabChange: (tab: 'practice' | 'history' | 'originals') => void;
+  activeTab: 'practice' | 'originals';
+  onTabChange: (tab: 'practice' | 'originals') => void;
   onAuthClick: () => void;
 }
 
@@ -54,17 +54,6 @@ export function Header({ activeTab, onTabChange, onAuthClick }: HeaderProps) {
             >
               <FileText className="w-4 h-4" />
               <span className="hidden sm:inline">原文库</span>
-            </button>
-            <button
-              onClick={() => onTabChange('history')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all duration-200 ${
-                activeTab === 'history'
-                  ? 'bg-white text-primary-600 shadow-sm'
-                  : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              <BarChart3 className="w-4 h-4" />
-              <span className="hidden sm:inline">历史记录</span>
             </button>
           </nav>
           

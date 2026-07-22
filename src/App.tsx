@@ -4,7 +4,6 @@ import { Header } from './components/Header';
 import { OriginalInput } from './components/OriginalInput';
 import { RecitationArea } from './components/RecitationArea';
 import { EvaluationResult } from './components/EvaluationResult';
-import { HistoryList } from './components/HistoryList';
 import { OriginalList } from './components/OriginalList';
 import { OriginalDetailView } from './components/OriginalDetailView';
 import { OriginalEditor } from './components/OriginalEditor';
@@ -13,6 +12,8 @@ import { AuthModal } from './components/AuthModal';
 import { useRecitationStore } from './store/recitationStore';
 import { useAuthStore } from './store/authStore';
 import { OriginalItem, initStorage } from './utils/storageUtils';
+
+// HistoryList is no longer used after removing the history tab
 
 function detectBrowser(): string {
   const ua = navigator.userAgent;
@@ -24,7 +25,7 @@ function detectBrowser(): string {
 }
 
 function App() {
-  const [activeTab, setActiveTab] = useState<'practice' | 'history' | 'originals'>('practice');
+  const [activeTab, setActiveTab] = useState<'practice' | 'originals'>('practice');
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [showChromeWarning, setShowChromeWarning] = useState(false);
   const [leftWidth, setLeftWidth] = useState(50); // 左侧宽度百分比
@@ -158,12 +159,6 @@ function App() {
             <div className="flex-shrink-0">
               <EvaluationResult />
             </div>
-          </div>
-        )}
-        
-        {activeTab === 'history' && (
-          <div className="flex-1 overflow-y-auto">
-            <HistoryList />
           </div>
         )}
         
