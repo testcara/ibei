@@ -209,11 +209,13 @@ class RemoteSpeechRecognitionService {
   private onError: SpeechErrorCallback | null = null;
   private apiUrl: string;
   private apiKey: string;
+  private model: string;
 
   constructor() {
     const config = getRemoteSpeechConfig();
     this.apiUrl = config.apiUrl;
     this.apiKey = config.apiKey;
+    this.model = config.model;
   }
 
   async start(
@@ -267,7 +269,7 @@ class RemoteSpeechRecognitionService {
     try {
       const formData = new FormData();
       formData.append('file', audioBlob, 'recording.webm');
-      formData.append('model', 'whisper-1');
+      formData.append('model', this.model || 'whisper-1');
 
       const headers: Record<string, string> = {};
       if (this.apiKey) {
@@ -377,19 +379,27 @@ export function getSpeechModeLabel(mode: SpeechMode): string {
 export interface RemoteSpeechConfig {
   apiUrl: string;
   apiKey: string;
+  model: string;
 }
+
+const DEFAULT_REMOTE_MODEL = 'whisper-1';
 
 /**
  * 获取远端语音识别配置
- * 优先级：.env 环境变量 > localStorage 手动配置
+ * 优先级：.env 环境变量 > localStorage 手动配置 > 默认值
  */
 export function getRemoteSpeechConfig(): RemoteSpeechConfig {
   const envUrl = import.meta.env.VITE_SPEECH_API_URL as string | undefined;
   const envKey = import.meta.env.VITE_SPEECH_API_KEY as string | undefined;
+  const envModel = import.meta.env.VITE_SPEECH_API_MODEL as string | undefined;
 
   return {
     apiUrl: (envUrl && envUrl.trim()) || localStorage.getItem('remote_speech_api_url') || '',
     apiKey: (envKey && envKey.trim()) || localStorage.getItem('remote_speech_api_key') || '',
+    model:
+      (envModel && envModel.trim()) ||
+      localStorage.getItem('remote_speech_api_model') ||
+      DEFAULT_REMOTE_MODEL,
   };
 }
 
@@ -404,11 +414,16 @@ export function isRemoteSpeechConfigured(): boolean {
 /**
  * 保存远端语音识别配置到 localStorage（页面内弹窗使用）
  */
-export function saveRemoteSpeechConfig(apiUrl: string, apiKey: string): void {
+export function saveRemoteSpeechConfig(apiUrl: string, apiKey: string, model: string): void {
   localStorage.setItem('remote_speech_api_url', apiUrl.trim());
   if (apiKey.trim()) {
     localStorage.setItem('remote_speech_api_key', apiKey.trim());
   } else {
     localStorage.removeItem('remote_speech_api_key');
+  }
+  if (model.trim()) {
+    localStorage.setItem('remote_speech_api_model', model.trim());
+  } else {
+    localStorage.removeItem('remote_speech_api_model');
   }
 }

@@ -11,7 +11,7 @@ const mockSaveRemoteSpeechConfig = vi.fn();
 
 vi.mock('../../utils/speechRecognition', () => ({
   getRemoteSpeechConfig: () => mockGetRemoteSpeechConfig(),
-  saveRemoteSpeechConfig: (url: string, key: string) => mockSaveRemoteSpeechConfig(url, key),
+  saveRemoteSpeechConfig: (url: string, key: string, model: string) => mockSaveRemoteSpeechConfig(url, key, model),
 }));
 
 describe('SpeechApiConfigModal', () => {
@@ -27,7 +27,7 @@ describe('SpeechApiConfigModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     // 默认返回空配置
-    mockGetRemoteSpeechConfig.mockReturnValue({ apiUrl: '', apiKey: '' });
+    mockGetRemoteSpeechConfig.mockReturnValue({ apiUrl: '', apiKey: '', model: 'whisper-1' });
   });
 
   // ============================================================
@@ -91,7 +91,7 @@ describe('SpeechApiConfigModal', () => {
   // ============================================================
   describe('保存按钮 disabled 状态', () => {
     it('API URL 为空时"保存配置"按钮 disabled', () => {
-      mockGetRemoteSpeechConfig.mockReturnValue({ apiUrl: '', apiKey: '' });
+      mockGetRemoteSpeechConfig.mockReturnValue({ apiUrl: '', apiKey: '', model: 'whisper-1' });
       render(<SpeechApiConfigModal {...defaultProps} />);
 
       const saveButton = screen.getByRole('button', { name: '保存配置' });
@@ -102,6 +102,7 @@ describe('SpeechApiConfigModal', () => {
       mockGetRemoteSpeechConfig.mockReturnValue({
         apiUrl: 'https://api.example.com',
         apiKey: '',
+        model: 'whisper-1',
       });
       render(<SpeechApiConfigModal {...defaultProps} />);
 
@@ -143,7 +144,8 @@ describe('SpeechApiConfigModal', () => {
 
       expect(mockSaveRemoteSpeechConfig).toHaveBeenCalledWith(
         'https://my-api.example.com',
-        'my-secret-key'
+        'my-secret-key',
+        'whisper-1'
       );
       expect(onSaved).toHaveBeenCalledTimes(1);
     });
@@ -175,6 +177,30 @@ describe('SpeechApiConfigModal', () => {
 
       expect(mockSaveRemoteSpeechConfig).not.toHaveBeenCalled();
       expect(onSaved).not.toHaveBeenCalled();
+    });
+
+    it('保存时传入自定义模型名称', async () => {
+      const user = userEvent.setup();
+      render(<SpeechApiConfigModal {...defaultProps} />);
+
+      const urlInput = screen.getByPlaceholderText('https://api.openai.com/v1/audio/transcriptions');
+      const keyInput = screen.getByPlaceholderText('sk-...');
+      const modelInput = screen.getByPlaceholderText('whisper-1');
+
+      await user.type(urlInput, 'https://groq.example.com');
+      await user.type(keyInput, 'groq-key');
+      await user.clear(modelInput);
+      await user.type(modelInput, 'whisper-large-v3');
+
+      const saveButton = screen.getByRole('button', { name: '保存配置' });
+      await user.click(saveButton);
+
+      expect(mockSaveRemoteSpeechConfig).toHaveBeenCalledWith(
+        'https://groq.example.com',
+        'groq-key',
+        'whisper-large-v3'
+      );
+      expect(onSaved).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -227,6 +253,7 @@ describe('SpeechApiConfigModal', () => {
       mockGetRemoteSpeechConfig.mockReturnValue({
         apiUrl: 'https://existing-api.example.com',
         apiKey: 'existing-key',
+        model: 'existing-model',
       });
 
       render(<SpeechApiConfigModal {...defaultProps} />);
@@ -238,10 +265,13 @@ describe('SpeechApiConfigModal', () => {
 
       expect(urlInput.value).toBe('https://existing-api.example.com');
       expect(keyInput.value).toBe('existing-key');
+
+      const modelInput = screen.getByPlaceholderText('whisper-1') as HTMLInputElement;
+      expect(modelInput.value).toBe('existing-model');
     });
 
     it('配置为空时输入框初始值为空字符串', () => {
-      mockGetRemoteSpeechConfig.mockReturnValue({ apiUrl: '', apiKey: '' });
+      mockGetRemoteSpeechConfig.mockReturnValue({ apiUrl: '', apiKey: '', model: 'whisper-1' });
 
       render(<SpeechApiConfigModal {...defaultProps} />);
 
@@ -258,6 +288,7 @@ describe('SpeechApiConfigModal', () => {
       mockGetRemoteSpeechConfig.mockReturnValue({
         apiUrl: 'https://partial.example.com',
         apiKey: '',
+        model: 'whisper-1',
       });
 
       render(<SpeechApiConfigModal {...defaultProps} />);
@@ -300,6 +331,18 @@ describe('SpeechApiConfigModal', () => {
       await user.type(keyInput, 'sk-new-key');
 
       expect(keyInput.value).toBe('sk-new-key');
+    });
+
+    it('用户可修改模型名称输入框内容', async () => {
+      const user = userEvent.setup();
+      render(<SpeechApiConfigModal {...defaultProps} />);
+
+      const modelInput = screen.getByPlaceholderText('whisper-1') as HTMLInputElement;
+
+      await user.clear(modelInput);
+      await user.type(modelInput, 'whisper-large-v3');
+
+      expect(modelInput.value).toBe('whisper-large-v3');
     });
   });
 

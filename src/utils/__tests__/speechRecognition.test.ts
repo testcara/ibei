@@ -54,29 +54,35 @@ describe('speechRecognition', () => {
     it('环境变量有值时优先返回 env 值', async () => {
       vi.stubEnv('VITE_SPEECH_API_URL', 'https://env-api.example.com');
       vi.stubEnv('VITE_SPEECH_API_KEY', 'env-key-123');
+      vi.stubEnv('VITE_SPEECH_API_MODEL', 'whisper-large-v3');
       // localStorage 也设值，确保 env 优先
       localStorage.setItem('remote_speech_api_url', 'https://local-api.example.com');
       localStorage.setItem('remote_speech_api_key', 'local-key-456');
+      localStorage.setItem('remote_speech_api_model', 'whisper-local');
 
       await loadModule();
 
       const config = getRemoteSpeechConfig();
       expect(config.apiUrl).toBe('https://env-api.example.com');
       expect(config.apiKey).toBe('env-key-123');
+      expect(config.model).toBe('whisper-large-v3');
     });
 
     it('环境变量为空时回退到 localStorage', async () => {
       // env 不设置（或为空字符串）
       vi.stubEnv('VITE_SPEECH_API_URL', '');
       vi.stubEnv('VITE_SPEECH_API_KEY', '');
+      vi.stubEnv('VITE_SPEECH_API_MODEL', '');
       localStorage.setItem('remote_speech_api_url', 'https://local-api.example.com');
       localStorage.setItem('remote_speech_api_key', 'local-key-456');
+      localStorage.setItem('remote_speech_api_model', 'whisper-local');
 
       await loadModule();
 
       const config = getRemoteSpeechConfig();
       expect(config.apiUrl).toBe('https://local-api.example.com');
       expect(config.apiKey).toBe('local-key-456');
+      expect(config.model).toBe('whisper-local');
     });
 
     it('env 有 url 但无 key，key 回退到 localStorage', async () => {
@@ -126,6 +132,37 @@ describe('speechRecognition', () => {
       // trim() 后为空，应回退
       expect(config.apiUrl).toBe('https://local-api.example.com');
       expect(config.apiKey).toBe('local-key-456');
+    });
+
+    it('model 默认值为 whisper-1', async () => {
+      vi.stubEnv('VITE_SPEECH_API_URL', '');
+      vi.stubEnv('VITE_SPEECH_API_KEY', '');
+      vi.stubEnv('VITE_SPEECH_API_MODEL', '');
+      localStorage.removeItem('remote_speech_api_model');
+
+      await loadModule();
+
+      const config = getRemoteSpeechConfig();
+      expect(config.model).toBe('whisper-1');
+    });
+
+    it('model 的 env > localStorage > 默认值优先级', async () => {
+      vi.stubEnv('VITE_SPEECH_API_MODEL', 'env-model');
+      localStorage.setItem('remote_speech_api_model', 'local-model');
+
+      await loadModule();
+      const config = getRemoteSpeechConfig();
+      expect(config.model).toBe('env-model');
+
+      vi.stubEnv('VITE_SPEECH_API_MODEL', '');
+      await loadModule();
+      const config2 = getRemoteSpeechConfig();
+      expect(config2.model).toBe('local-model');
+
+      localStorage.removeItem('remote_speech_api_model');
+      await loadModule();
+      const config3 = getRemoteSpeechConfig();
+      expect(config3.model).toBe('whisper-1');
     });
   });
 
@@ -183,10 +220,11 @@ describe('speechRecognition', () => {
 
       await loadModule();
 
-      saveRemoteSpeechConfig('https://my-api.example.com', 'my-secret-key');
+      saveRemoteSpeechConfig('https://my-api.example.com', 'my-secret-key', 'whisper-1');
 
       expect(localStorage.getItem('remote_speech_api_url')).toBe('https://my-api.example.com');
       expect(localStorage.getItem('remote_speech_api_key')).toBe('my-secret-key');
+      expect(localStorage.getItem('remote_speech_api_model')).toBe('whisper-1');
     });
 
     it('传空 key 时删除 remote_speech_api_key', async () => {
@@ -197,7 +235,7 @@ describe('speechRecognition', () => {
 
       await loadModule();
 
-      saveRemoteSpeechConfig('https://my-api.example.com', '');
+      saveRemoteSpeechConfig('https://my-api.example.com', '', 'whisper-1');
 
       expect(localStorage.getItem('remote_speech_api_url')).toBe('https://my-api.example.com');
       expect(localStorage.getItem('remote_speech_api_key')).toBeNull();
@@ -210,23 +248,25 @@ describe('speechRecognition', () => {
 
       await loadModule();
 
-      saveRemoteSpeechConfig('https://my-api.example.com', '   ');
+      saveRemoteSpeechConfig('https://my-api.example.com', '   ', 'whisper-1');
 
       expect(localStorage.getItem('remote_speech_api_url')).toBe('https://my-api.example.com');
       expect(localStorage.getItem('remote_speech_api_key')).toBeNull();
     });
 
-    it('写入后 getRemoteSpeechConfig 能正确读取', async () => {
+    it('写入后 getRemoteSpeechConfig 能正确读取全部字段', async () => {
       vi.stubEnv('VITE_SPEECH_API_URL', '');
       vi.stubEnv('VITE_SPEECH_API_KEY', '');
+      vi.stubEnv('VITE_SPEECH_API_MODEL', '');
 
       await loadModule();
 
-      saveRemoteSpeechConfig('https://saved-api.example.com', 'saved-key');
+      saveRemoteSpeechConfig('https://saved-api.example.com', 'saved-key', 'whisper-large-v3');
 
       const config = getRemoteSpeechConfig();
       expect(config.apiUrl).toBe('https://saved-api.example.com');
       expect(config.apiKey).toBe('saved-key');
+      expect(config.model).toBe('whisper-large-v3');
     });
 
     it('apiUrl 前后空格被 trim', async () => {
@@ -235,10 +275,42 @@ describe('speechRecognition', () => {
 
       await loadModule();
 
-      saveRemoteSpeechConfig('  https://api.example.com  ', '  my-key  ');
+      saveRemoteSpeechConfig('  https://api.example.com  ', '  my-key  ', 'whisper-1');
 
       expect(localStorage.getItem('remote_speech_api_url')).toBe('https://api.example.com');
       expect(localStorage.getItem('remote_speech_api_key')).toBe('my-key');
+    });
+
+    it('正确写入 model 到 localStorage', async () => {
+      vi.stubEnv('VITE_SPEECH_API_URL', '');
+      vi.stubEnv('VITE_SPEECH_API_KEY', '');
+
+      await loadModule();
+
+      saveRemoteSpeechConfig('https://my-api.com', 'key', 'whisper-large-v3');
+      expect(localStorage.getItem('remote_speech_api_model')).toBe('whisper-large-v3');
+    });
+
+    it('传空 model 时删除 remote_speech_api_model', async () => {
+      vi.stubEnv('VITE_SPEECH_API_URL', '');
+      vi.stubEnv('VITE_SPEECH_API_KEY', '');
+      localStorage.setItem('remote_speech_api_model', 'old-model');
+
+      await loadModule();
+
+      saveRemoteSpeechConfig('https://my-api.com', 'key', '');
+      expect(localStorage.getItem('remote_speech_api_model')).toBeNull();
+    });
+
+    it('传仅空格 model 时删除 remote_speech_api_model', async () => {
+      vi.stubEnv('VITE_SPEECH_API_URL', '');
+      vi.stubEnv('VITE_SPEECH_API_KEY', '');
+      localStorage.setItem('remote_speech_api_model', 'old-model');
+
+      await loadModule();
+
+      saveRemoteSpeechConfig('https://my-api.com', 'key', '   ');
+      expect(localStorage.getItem('remote_speech_api_model')).toBeNull();
     });
   });
 

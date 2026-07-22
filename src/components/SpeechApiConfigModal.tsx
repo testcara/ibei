@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, Settings, Globe, Key } from 'lucide-react';
+import { X, Settings, Globe, Key, Cpu } from 'lucide-react';
 import { getRemoteSpeechConfig, saveRemoteSpeechConfig } from '../utils/speechRecognition';
 
 interface SpeechApiConfigModalProps {
@@ -12,13 +12,14 @@ export function SpeechApiConfigModal({ isOpen, onClose, onSaved }: SpeechApiConf
   const current = getRemoteSpeechConfig();
   const [apiUrl, setApiUrl] = useState(current.apiUrl);
   const [apiKey, setApiKey] = useState(current.apiKey);
+  const [model, setModel] = useState(current.model);
   const [saved, setSaved] = useState(false);
 
   if (!isOpen) return null;
 
   const handleSave = () => {
     if (!apiUrl.trim()) return;
-    saveRemoteSpeechConfig(apiUrl, apiKey);
+    saveRemoteSpeechConfig(apiUrl, apiKey, model);
     setSaved(true);
     onSaved();
   };
@@ -54,8 +55,9 @@ export function SpeechApiConfigModal({ isOpen, onClose, onSaved }: SpeechApiConf
           <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
             <p className="text-xs text-amber-700">
               可以在项目根目录 <code className="px-1.5 py-0.5 bg-amber-100 rounded text-amber-800 font-mono text-[11px]">.env</code> 文件中配置
-              <code className="px-1.5 py-0.5 bg-amber-100 rounded text-amber-800 font-mono text-[11px]">VITE_SPEECH_API_URL</code> 和
-              <code className="px-1.5 py-0.5 bg-amber-100 rounded text-amber-800 font-mono text-[11px]">VITE_SPEECH_API_KEY</code>，
+              <code className="px-1.5 py-0.5 bg-amber-100 rounded text-amber-800 font-mono text-[11px]">VITE_SPEECH_API_URL</code>、
+              <code className="px-1.5 py-0.5 bg-amber-100 rounded text-amber-800 font-mono text-[11px]">VITE_SPEECH_API_KEY</code> 和
+              <code className="px-1.5 py-0.5 bg-amber-100 rounded text-amber-800 font-mono text-[11px]">VITE_SPEECH_API_MODEL</code>，
               无需每次手动填写。
             </p>
           </div>
@@ -74,7 +76,7 @@ export function SpeechApiConfigModal({ isOpen, onClose, onSaved }: SpeechApiConf
               className="w-full px-4 py-2.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all bg-gray-50 hover:bg-white"
             />
             <p className="mt-1 text-xs text-gray-400">
-              支持 OpenAI Whisper、Groq、Together AI 等兼容接口
+              支持兼容 OpenAI Whisper API 格式的服务商
             </p>
           </div>
 
@@ -93,6 +95,24 @@ export function SpeechApiConfigModal({ isOpen, onClose, onSaved }: SpeechApiConf
             />
             <p className="mt-1 text-xs text-gray-400">
               密钥将保存在浏览器本地存储中
+            </p>
+          </div>
+
+          {/* 模型名称 */}
+          <div>
+            <label className="flex items-center gap-1.5 text-sm font-medium text-gray-700 mb-2">
+              <Cpu className="w-4 h-4 text-gray-400" />
+              模型名称
+            </label>
+            <input
+              type="text"
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              placeholder="whisper-1"
+              className="w-full px-4 py-2.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all bg-gray-50 hover:bg-white font-mono"
+            />
+            <p className="mt-1 text-xs text-gray-400">
+              OpenAI 默认 <code className="px-1 py-0.5 bg-gray-100 rounded font-mono text-[11px]">whisper-1</code>，Groq 用 <code className="px-1 py-0.5 bg-gray-100 rounded font-mono text-[11px]">whisper-large-v3</code>
             </p>
           </div>
         </div>
