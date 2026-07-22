@@ -1,0 +1,45 @@
+- generic [ref=e3]:
+  - banner [ref=e4]:
+    - generic [ref=e6]:
+      - generic [ref=e12]:
+        - heading "背诵训练助手" [level=1] [ref=e13]
+        - paragraph [ref=e14]: 提升表达能力，打造完美记忆
+      - navigation [ref=e15]:
+        - button "训练" [ref=e16] [cursor=pointer]
+        - button "原文库" [ref=e21] [cursor=pointer]
+        - button "历史记录" [ref=e26] [cursor=pointer]
+      - button "登录/注册" [ref=e31] [cursor=pointer]
+  - main [ref=e35]:
+    - generic [ref=e36]:
+      - generic [ref=e38]:
+        - generic [ref=e39]:
+          - generic [ref=e40]:
+            - heading "原文内容" [level=2] [ref=e44]
+            - generic [ref=e81]: 背诵中
+          - generic [ref=e45]:
+            - generic [ref=e46]: 24 字
+            - button "朗读原文" [ref=e82] [cursor=pointer]
+            - button "显示原文" [ref=e87] [cursor=pointer]
+            - button "折叠" [ref=e91] [cursor=pointer]
+            - button "从原文库选择" [ref=e94] [cursor=pointer]
+            - button "清空" [ref=e98] [cursor=pointer]
+        - textbox "请输入或粘贴要背诵的原文内容..." [ref=e47]: "*****，*****。*****，*****。"
+        - generic [ref=e102]:
+          - generic [ref=e103]: 背诵模式
+          - paragraph [ref=e110]: 原文已隐藏，你可以点击眼睛图标临时查看。完成背诵后点击"结束背诵"按钮。
+        - paragraph [ref=e49]: 💡 提示：输入原文后，系统会自动保存到本地，下次打开时会自动加载。
+      - generic [ref=e51]:
+        - generic [ref=e52]:
+          - generic [ref=e53]:
+            - heading "我的背诵" [level=2] [ref=e57]
+            - generic [ref=e111]: 背诵中
+          - generic [ref=e58]: 0 字
+        - textbox "点击麦克风开始语音输入，或手动输入背诵内容..." [disabled] [ref=e112]
+        - generic [ref=e134]: 正在聆听，请开始说话...
+        - generic [ref=e61]:
+          - button "正在录音..." [active] [ref=e138] [cursor=pointer]
+          - button "结束背诵" [ref=e124] [cursor=pointer]
+  - contentinfo [ref=e76]:
+    - generic [ref=e78]:
+      - paragraph [ref=e79]: 背诵训练助手 - 提升表达能力，打造完美记忆
+      - paragraph [ref=e80]: 数据支持本地存储和云端同步
