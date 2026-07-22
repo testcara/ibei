@@ -3,7 +3,8 @@ import { Mic, MicOff, Send, RotateCcw, PlayCircle, Volume2, AlertCircle, CheckCi
 import { useRecitationStore } from '../store/recitationStore';
 import { smartCorrectTranscript, phoneticCorrectEnglish, analyzeRecognitionResult, formatAnalysisResult } from '../utils/speechCorrection';
 import { rhythmAnalyzer } from '../utils/smartRecitation';
-import { SpeechRecognitionService, SpeechMode, getSpeechService, isWebSpeechSupported, getSpeechModeLabel, getDefaultSpeechMode, saveSpeechMode } from '../utils/speechRecognition';
+import { SpeechRecognitionService, SpeechMode, getSpeechService, isWebSpeechSupported, getSpeechModeLabel, getDefaultSpeechMode, saveSpeechMode, isRemoteSpeechConfigured } from '../utils/speechRecognition';
+import { SpeechApiConfigModal } from './SpeechApiConfigModal';
 
 export function RecitationArea() {
   const {
@@ -30,6 +31,8 @@ export function RecitationArea() {
   const [showModeMenu, setShowModeMenu] = useState(false);
   const [webSpeechSupported, setWebSpeechSupported] = useState(true);
   const [interimText, setInterimText] = useState('');  // 实时识别的中间文本
+  const [showApiConfigModal, setShowApiConfigModal] = useState(false);
+  const [remoteConfigured, setRemoteConfigured] = useState(() => isRemoteSpeechConfigured());
 
   // refs
   const speechServiceRef = useRef<SpeechRecognitionService | null>(null);
@@ -523,14 +526,46 @@ export function RecitationArea() {
         <div className="mt-4 p-3 bg-info-50 border border-info-200 rounded-lg flex-shrink-0">
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-info-500" />
-            <span className="text-sm text-info-700">
-              {speechMode === 'remote'
-                ? '远端模式：使用第三方 API 进行语音识别，需配置 API 密钥。'
-                : `使用浏览器内置语音识别（${getSpeechModeLabel(speechMode)}），无需后端服务，支持实时识别。`}
-            </span>
+            {speechMode === 'remote' ? (
+              remoteConfigured ? (
+                <span className="text-sm text-info-700">
+                  远端模式已配置
+                  <button
+                    onClick={() => setShowApiConfigModal(true)}
+                    className="ml-1 text-primary-600 underline hover:text-primary-700"
+                  >
+                    修改配置
+                  </button>
+                </span>
+              ) : (
+                <span className="text-sm text-info-700">
+                  远端模式：使用第三方 API 进行语音识别，需配置 API 密钥。
+                  <button
+                    onClick={() => setShowApiConfigModal(true)}
+                    className="ml-1 text-primary-600 underline hover:text-primary-700 font-medium"
+                  >
+                    点击此处配置
+                  </button>
+                </span>
+              )
+            ) : (
+              <span className="text-sm text-info-700">
+                使用浏览器内置语音识别（{getSpeechModeLabel(speechMode)}），无需后端服务，支持实时识别。
+              </span>
+            )}
           </div>
         </div>
       )}
+
+      {/* API 配置弹窗 */}
+      <SpeechApiConfigModal
+        isOpen={showApiConfigModal}
+        onClose={() => setShowApiConfigModal(false)}
+        onSaved={() => {
+          setRemoteConfigured(true);
+          setShowApiConfigModal(false);
+        }}
+      />
     </div>
   );
 }

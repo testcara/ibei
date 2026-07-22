@@ -211,8 +211,9 @@ class RemoteSpeechRecognitionService {
   private apiKey: string;
 
   constructor() {
-    this.apiUrl = localStorage.getItem('remote_speech_api_url') || '';
-    this.apiKey = localStorage.getItem('remote_speech_api_key') || '';
+    const config = getRemoteSpeechConfig();
+    this.apiUrl = config.apiUrl;
+    this.apiKey = config.apiKey;
   }
 
   async start(
@@ -371,4 +372,43 @@ export function getSpeechModeLabel(mode: SpeechMode): string {
     remote: '远端',
   };
   return labels[mode];
+}
+
+export interface RemoteSpeechConfig {
+  apiUrl: string;
+  apiKey: string;
+}
+
+/**
+ * 获取远端语音识别配置
+ * 优先级：.env 环境变量 > localStorage 手动配置
+ */
+export function getRemoteSpeechConfig(): RemoteSpeechConfig {
+  const envUrl = import.meta.env.VITE_SPEECH_API_URL as string | undefined;
+  const envKey = import.meta.env.VITE_SPEECH_API_KEY as string | undefined;
+
+  return {
+    apiUrl: (envUrl && envUrl.trim()) || localStorage.getItem('remote_speech_api_url') || '',
+    apiKey: (envKey && envKey.trim()) || localStorage.getItem('remote_speech_api_key') || '',
+  };
+}
+
+/**
+ * 检查远端语音识别是否已配置（至少需要 API URL）
+ */
+export function isRemoteSpeechConfigured(): boolean {
+  const config = getRemoteSpeechConfig();
+  return config.apiUrl.trim().length > 0;
+}
+
+/**
+ * 保存远端语音识别配置到 localStorage（页面内弹窗使用）
+ */
+export function saveRemoteSpeechConfig(apiUrl: string, apiKey: string): void {
+  localStorage.setItem('remote_speech_api_url', apiUrl.trim());
+  if (apiKey.trim()) {
+    localStorage.setItem('remote_speech_api_key', apiKey.trim());
+  } else {
+    localStorage.removeItem('remote_speech_api_key');
+  }
 }
