@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { BookOpen, Plus, Edit, Trash2, PlayCircle, Volume2, ChevronDown, ChevronUp, Filter, Search, RotateCcw, Tag } from 'lucide-react';
+import { BookOpen, Plus, Edit, Trash2, PlayCircle, Volume2, ChevronDown, ChevronUp, Filter, Search, RotateCcw, Tag, AlertTriangle } from 'lucide-react';
 import { useRecitationStore } from '../store/recitationStore';
 import { OriginalItem, updateItemCategory, getAllCategories } from '../utils/storageUtils';
 import { OriginalEditor } from './OriginalEditor';
@@ -27,6 +27,7 @@ export function OriginalList({ onSelect, onViewDetail, onEditDetail, onViewCateg
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<OriginalItem | null>(null);
   const [categoryDropdownId, setCategoryDropdownId] = useState<string | null>(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // 点击外部关闭分类下拉菜单
@@ -70,9 +71,18 @@ export function OriginalList({ onSelect, onViewDetail, onEditDetail, onViewCateg
   };
   
   const handleDelete = (id: string) => {
-    if (confirm('确定要删除这个原文吗？')) {
-      removeOriginal(id);
+    setDeleteConfirmId(id);
+  };
+
+  const confirmDelete = () => {
+    if (deleteConfirmId) {
+      removeOriginal(deleteConfirmId);
     }
+    setDeleteConfirmId(null);
+  };
+
+  const cancelDelete = () => {
+    setDeleteConfirmId(null);
   };
   
   const handleSelect = (item: OriginalItem) => {
@@ -307,6 +317,36 @@ export function OriginalList({ onSelect, onViewDetail, onEditDetail, onViewCateg
           setEditingItem(null);
         }}
       />
+
+      {deleteConfirmId && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-xl max-w-sm w-full p-6">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-full bg-red-50 flex items-center justify-center flex-shrink-0">
+                <AlertTriangle className="w-5 h-5 text-red-500" />
+              </div>
+              <h3 className="text-lg font-semibold text-gray-900">确认删除</h3>
+            </div>
+            <p className="text-sm text-gray-600 mb-6">
+              删除后无法恢复，确定要删除这个原文吗？
+            </p>
+            <div className="flex justify-end gap-3">
+              <button
+                onClick={cancelDelete}
+                className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
+              >
+                取消
+              </button>
+              <button
+                onClick={confirmDelete}
+                className="px-4 py-2 text-sm font-medium text-white bg-red-500 rounded-lg hover:bg-red-600 transition-colors"
+              >
+                确定删除
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
