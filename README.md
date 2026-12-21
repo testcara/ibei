@@ -83,4 +83,95 @@ src/
 └── test/                   # 测试基础设施
 ```
 
-评分算法见 `src/utils/textAnalyzer.ts`，语音识别见 `src/utils/speechRecognition.ts`，存储逻辑见 `src/utils/storageUtils.ts`。
+## 项目架构
+
+应用是纯前端单页应用，无后端、无登录、无远端 API。整体分为四层：
+
+```text
+┌─────────────────────────────────────────────────────────────┐
+│ 入口层    main.tsx → App.tsx                                  │
+│           React 挂载、页面布局、训练 / 原文库 tab 切换、      │
+│           左右分栏拖拽、存储初始化                            │
+├─────────────────────────────────────────────────────────────┤
+│ 视图层    components/                                         │
+│   OriginalInput    原文输入 / 朗读 / 逐字高亮                  │
+│   RecitationArea   录音、实时识别、纠错、提交入口              │
+│   EvaluationResult 分数卡片、分项分数、练习趋势                │
+│   OriginalList / OriginalEditor / OriginalDetailView /        │
+│   CategoryListView 原文库的列表、编辑、详情、分类              │
+│   Header           顶部导航（训练 / 原文库）                   │
+├─────────────────────────────────────────────────────────────┤
+│ 状态层    store/recitationStore.ts（Zustand 单一 store）      │
+│   原文、背诵文本、评分结果、练习轮次、历史、原文库列表         │
+│   所有写操作经此汇聚，再调用存储 / 评分工具                   │
+├─────────────────────────────────────────────────────────────┤
+│ 能力层    utils/                                              │
+│   speechRecognition  浏览器 Web Speech API 封装、语言包检查    │
+│   speechCorrection   音译纠正、智能纠错、识别结果分析          │
+│   smartRecitation    智能标点、节奏分析、自适应纠错            │
+│   textAnalyzer       逐字差异比对、三维评分、等级判定          │
+│   storageUtils       IndexedDB 读写、缓存、备份导出 / 导入     │
+└─────────────────────────────────────────────────────────────┘
+```
+
+各层职责与关键文件：
+
+- **入口层**：`src/main.tsx` 挂载 React；`src/App.tsx` 负责布局与 tab 切换，并在启动时等待 `initStorage()` 完成后才渲染页面，同时申请持久化存储。
+- **视图层**：只负责展示与交互，不直接操作 IndexedDB；用户输入与按钮操作统一转为调用 store 的 action。
+- **状态层**：`src/store/recitationStore.ts` 是唯一的全局状态源（Zustand），承载训练态与原文库态，是视图层与能力层之间的中介。
+- **能力层**：纯函数 / 服务模块，被 store 或视图按需调用，彼此之间基本无环依赖。评分算法见 `src/utils/textAnalyzer.ts`，语音识别见 `src/utils/speechRecognition.ts`，存储逻辑见 `src/utils/storageUtils.ts`。
+
+> 仓库中还有若干历史遗留、当前未被主流程引用的文件：`components/Empty.tsx`、`components/HistoryList.tsx`、`components/DifferenceCompare.tsx`、`pages/Home.tsx`、`hooks/useTheme.ts`、`utils/similarityCalculator.ts`。它们不参与运行，仅作保留。
+
+## 数据流
+
+### 1. 启动加载
+
+```text
+App 挂载
+  └─ initStorage()                       storageUtils
+       ├─ 打开 IndexedDB，必要时从 localStorage 迁移旧数据
+       ├─ 读取 originals / history / lastOriginal 到内存缓存
+       └─ 完成后 loadHistory() + loadOriginals() 灌入 Zustand
+  └─ requestPersistentStorage()          向浏览器申请持久化存储
+  └─ storageReady = true → 渲染页面
+```
+
+### 2. 背诵训练（核心链路）
+
+```text
+① 原文来源
+   手动输入 / 从原文库带入 → setOriginal(text) → store.original
+
+② 录音与识别
+   点“开始录音” → ensureSpeechLanguage() 检查并下载语言包
+                → getSpeechService(mode).start()（中文 zh-CN / 英文 en-US，二选一）
+   Web Speech 回调
+     ├─ 中间结果 → setInterimText()（仅临时显示）
+     └─ 最终结果 → phoneticCorrectEnglish() 音译纠正
+                 → smartCorrectTranscript() 智能纠错
+                 → setRecitation() 写入 store.recitation
+                 → rhythmAnalyzer.onResult() 记录节奏
+
+③ 提交评分
+   点“提交” → evaluate()
+     ├─ evaluateRecitation(original, recitation)  → scores / grade / characterMap
+     ├─ 按原文 hash 累计 attempts 练习轮次
+     ├─ upsertOriginalByContent() 更新原文库分数
+     ├─ saveHistory() 写入练习历史
+     └─ set({ evaluation }) → EvaluationResult 渲染分数与逐字高亮
+```
+
+### 3. 原文库与持久化
+
+```text
+新增 / 编辑原文 → saveOriginal() ─┐
+删除原文        → deleteOriginal() ├─→ IndexedDB（原文字典）
+按内容更新分数   → upsertOriginalByContent() ┘
+提交练习        → saveHistory() ────────────→ IndexedDB（历史表）
+
+导出备份 → createBackup()  从 IndexedDB 读出全部数据 → JSON 文件
+导入备份 → parseBackup() + restoreBackup() 按 id 合并 → 回写 IndexedDB → 刷新页面
+```
+
+所有数据库写入都采用单条增量操作（避免整表覆盖），并在 `storageUtils` 内维护内存缓存，写库与读缓存并行，保证界面响应与数据一致。训练页输入的原文只存在于内存、不落库；需要长期保存的内容请通过原文库新增。
