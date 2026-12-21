@@ -2,13 +2,14 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { BookOpen, Plus, Edit, Trash2, PlayCircle, Volume2, ChevronDown, ChevronUp, Filter, Search, RotateCcw, Tag, AlertTriangle } from 'lucide-react';
 import { useRecitationStore } from '../store/recitationStore';
 import { OriginalItem, updateItemCategory, getAllCategories } from '../utils/storageUtils';
-import { OriginalEditor } from './OriginalEditor';
+import { MarkdownContent } from './MarkdownContent';
 
 interface OriginalListProps {
   onSelect: (item: OriginalItem) => void;
   onViewDetail: (item: OriginalItem) => void;
   onEditDetail: (item: OriginalItem) => void;
   onViewCategory: (category: string) => void;
+  onAdd?: () => void;
 }
 
 function getScoreColorClass(score: number): string {
@@ -17,15 +18,13 @@ function getScoreColorClass(score: number): string {
   return 'text-red-600 bg-red-50';
 }
 
-export function OriginalList({ onSelect, onViewDetail, onEditDetail, onViewCategory }: OriginalListProps) {
+export function OriginalList({ onSelect, onViewDetail, onEditDetail, onViewCategory, onAdd }: OriginalListProps) {
   const originals = useRecitationStore((s) => s.originals);
   const loadOriginals = useRecitationStore((s) => s.loadOriginals);
   const removeOriginal = useRecitationStore((s) => s.removeOriginal);
   const [selectedCategory, setSelectedCategory] = useState('全部');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [isEditorOpen, setIsEditorOpen] = useState(false);
-  const [editingItem, setEditingItem] = useState<OriginalItem | null>(null);
   const [categoryDropdownId, setCategoryDropdownId] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -56,8 +55,7 @@ export function OriginalList({ onSelect, onViewDetail, onEditDetail, onViewCateg
   }, [originals]);
 
   const handleAdd = () => {
-    setEditingItem(null);
-    setIsEditorOpen(true);
+    onAdd?.();
   };
   
   const handleEdit = (item: OriginalItem) => {
@@ -90,19 +88,30 @@ export function OriginalList({ onSelect, onViewDetail, onEditDetail, onViewCateg
   };
   
   const handleSpeak = (content: string) => {
-    const utterance = new SpeechSynthesisUtterance(content);
+    // 朗读前去除 HTML 标签和 Markdown 标记
+    const cleanText = content
+      .replace(/<[^>]+>/g, '')
+      .replace(/[#*>`\-_\[\]\(\)!]/g, '');
+    const utterance = new SpeechSynthesisUtterance(cleanText);
     utterance.lang = 'zh-CN';
     utterance.rate = 0.9;
     window.speechSynthesis.speak(utterance);
   };
   
-  const filteredOriginals = originals.filter(item => {
-    const matchesCategory = selectedCategory === '全部' || item.category === selectedCategory;
-    const matchesSearch = !searchQuery || 
-                          item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          item.content.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesCategory && matchesSearch;
-  });
+  const filteredOriginals = originals
+    .filter(item => {
+      const matchesCategory = selectedCategory === '全部' || item.category === selectedCategory;
+      const matchesSearch = !searchQuery || 
+                            item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                            item.content.toLowerCase().includes(searchQuery.toLowerCase());
+      return matchesCategory && matchesSearch;
+    })
+    .sort((a, b) => {
+      // 按 updatedAt 降序，最近编辑/新建的排在最上面
+      const aTime = a.updatedAt ?? a.createdAt ?? 0;
+      const bTime = b.updatedAt ?? b.createdAt ?? 0;
+      return bTime - aTime;
+    });
   
   const formatDate = (timestamp: number) => {
     return new Date(timestamp).toLocaleDateString('zh-CN', {
@@ -288,9 +297,7 @@ export function OriginalList({ onSelect, onViewDetail, onEditDetail, onViewCateg
                   
                   {expandedId === item.id && (
                     <div className="mt-3 p-3 bg-gray-50 rounded-lg">
-                      <p className="text-sm text-gray-700 whitespace-pre-wrap">
-                        {item.content}
-                      </p>
+                      <MarkdownContent content={item.content} className="text-sm text-gray-700" />
                     </div>
                   )}
                 </div>
@@ -304,20 +311,6 @@ export function OriginalList({ onSelect, onViewDetail, onEditDetail, onViewCateg
         </>
       )}
       
-      <OriginalEditor
-        isOpen={isEditorOpen}
-        onClose={() => {
-          setIsEditorOpen(false);
-          setEditingItem(null);
-        }}
-        item={editingItem}
-        onSave={() => {
-          loadOriginals();
-          setIsEditorOpen(false);
-          setEditingItem(null);
-        }}
-      />
-
       {deleteConfirmId && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl shadow-xl max-w-sm w-full p-6">

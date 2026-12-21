@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { OriginalList } from '../OriginalList';
-import { mockOriginals, createMockRecitationStore } from '../../test/mocks';
+import { mockOriginals, createMockRecitationStore, createOriginalItem } from '../../test/mocks';
 
 // Mock useRecitationStore
 const recitationStore = createMockRecitationStore();
@@ -33,11 +33,6 @@ vi.mock('../OriginalEditor', () => ({
       <button onClick={onBack}>返回</button>
     </div>
   ),
-}));
-
-// Mock supabase client
-vi.mock('../../lib/supabaseClient', () => ({
-  supabase: {},
 }));
 
 describe('OriginalList', () => {
@@ -348,6 +343,199 @@ describe('OriginalList', () => {
       expect(screen.queryByTitle('删除')).not.toBeInTheDocument();
       // Modal 也不应出现
       expect(screen.queryByText('确认删除')).not.toBeInTheDocument();
+    });
+  });
+
+  // ========== 排序：按 updatedAt 降序（最近编辑/新建排在最上面） ==========
+  describe('排序：按 updatedAt 降序', () => {
+    it('应按 updatedAt 降序排列（时间从大到小）', () => {
+      recitationStore.originals = [
+        createOriginalItem({ id: 'a', title: '最早', updatedAt: 1000, createdAt: 1000 }),
+        createOriginalItem({ id: 'b', title: '中间', updatedAt: 2000, createdAt: 2000 }),
+        createOriginalItem({ id: 'c', title: '最晚', updatedAt: 3000, createdAt: 3000 }),
+      ];
+
+      render(<OriginalList {...defaultProps} />);
+
+      const titles = screen.getAllByText(/最早|中间|最晚/);
+      expect(titles[0]).toHaveTextContent('最晚');
+      expect(titles[1]).toHaveTextContent('中间');
+      expect(titles[2]).toHaveTextContent('最早');
+    });
+
+    it('无 updatedAt 时应回退到 createdAt 排序', () => {
+      recitationStore.originals = [
+        { id: 'a', title: '最早', content: 'c', category: '诗词', createdAt: 1000 },
+        { id: 'b', title: '中间', content: 'c', category: '诗词', createdAt: 2000 },
+        { id: 'c', title: '最晚', content: 'c', category: '诗词', createdAt: 3000 },
+      ];
+
+      render(<OriginalList {...defaultProps} />);
+
+      const titles = screen.getAllByText(/最早|中间|最晚/);
+      expect(titles[0]).toHaveTextContent('最晚');
+      expect(titles[1]).toHaveTextContent('中间');
+      expect(titles[2]).toHaveTextContent('最早');
+    });
+
+    it('混合 updatedAt 和 createdAt 时应正确排序', () => {
+      recitationStore.originals = [
+        { id: 'a', title: '只有created', content: 'c', category: '诗词', createdAt: 1000 },
+        createOriginalItem({ id: 'b', title: '有updated', updatedAt: 3000, createdAt: 500 }),
+        { id: 'c', title: '也只有created', content: 'c', category: '诗词', createdAt: 2000 },
+      ];
+
+      render(<OriginalList {...defaultProps} />);
+
+      const titles = screen.getAllByText(/只有created|有updated|也只有created/);
+      expect(titles[0]).toHaveTextContent('有updated');
+      expect(titles[1]).toHaveTextContent('也只有created');
+      expect(titles[2]).toHaveTextContent('只有created');
+    });
+
+    it('相同时间值时应保持原始顺序（稳定排序）', () => {
+      recitationStore.originals = [
+        createOriginalItem({ id: 'first', title: 'A', updatedAt: 2000, createdAt: 2000 }),
+        createOriginalItem({ id: 'second', title: 'B', updatedAt: 2000, createdAt: 2000 }),
+        createOriginalItem({ id: 'third', title: 'C', updatedAt: 2000, createdAt: 2000 }),
+      ];
+
+      render(<OriginalList {...defaultProps} />);
+
+      const titles = screen.getAllByText(/A|B|C/);
+      expect(titles[0]).toHaveTextContent('A');
+      expect(titles[1]).toHaveTextContent('B');
+      expect(titles[2]).toHaveTextContent('C');
+    });
+
+    it('排序与筛选共存：先筛选再排序，结果同时满足筛选条件和排序规则', async () => {
+      const user = userEvent.setup();
+      recitationStore.originals = [
+        createOriginalItem({ id: 'a', title: '古诗词A', category: '诗词', updatedAt: 1000, createdAt: 1000 }),
+        createOriginalItem({ id: 'b', title: '古诗词B', category: '诗词', updatedAt: 3000, createdAt: 3000 }),
+        createOriginalItem({ id: 'c', title: '散文C', category: '散文', updatedAt: 2000, createdAt: 2000 }),
+        createOriginalItem({ id: 'd', title: '古诗词D', category: '诗词', updatedAt: 2000, createdAt: 2000 }),
+      ];
+
+      render(<OriginalList {...defaultProps} />);
+
+      // 选择分类"诗词"进行筛选
+      const categorySelect = screen.getByRole('combobox');
+      await user.selectOptions(categorySelect, '诗词');
+
+      // 筛选后应只显示诗词类文章，且按 updatedAt 降序
+      const titles = screen.getAllByText(/古诗词A|古诗词B|古诗词D/);
+      expect(titles.length).toBe(3);
+      expect(titles[0]).toHaveTextContent('古诗词B');
+      expect(titles[1]).toHaveTextContent('古诗词D');
+      expect(titles[2]).toHaveTextContent('古诗词A');
+
+      // 散文不应出现
+      expect(screen.queryByText('散文C')).not.toBeInTheDocument();
+    });
+  });
+
+  // ========== Markdown 与单页模式相关变更 ==========
+  describe('Markdown 渲染与单页模式', () => {
+    it('点击"添加原文"按钮触发 onAdd 回调', async () => {
+      const user = userEvent.setup();
+      const onAdd = vi.fn();
+      render(<OriginalList {...defaultProps} onAdd={onAdd} />);
+
+      const addButton = screen.getByRole('button', { name: /添加原文/ });
+      await user.click(addButton);
+
+      expect(onAdd).toHaveBeenCalledTimes(1);
+    });
+
+    it('展开全文时渲染 MarkdownContent 组件', async () => {
+      const user = userEvent.setup();
+      recitationStore.originals = [
+        createOriginalItem({
+          id: 'md-1',
+          title: 'Markdown文章',
+          content: '这是一段很长的内容，' + '重复'.repeat(50),
+          category: '测试',
+        }),
+      ];
+
+      render(<OriginalList {...defaultProps} />);
+
+      // 点击"查看全文"
+      const expandButton = screen.getByText('查看全文');
+      await user.click(expandButton);
+
+      // MarkdownContent 应被渲染（通过 prose 类名判断）
+      await waitFor(() => {
+        const markdownContainer = document.querySelector('.prose');
+        expect(markdownContainer).toBeInTheDocument();
+      });
+    });
+
+    it('handleSpeak 朗读前去除 HTML 标签', async () => {
+      const user = userEvent.setup();
+      const speakSpy = vi.spyOn(window.speechSynthesis, 'speak');
+
+      recitationStore.originals = [
+        createOriginalItem({
+          id: 'html-1',
+          title: 'HTML内容',
+          content: '<span style="color:red">红色文字</span> 和普通文字',
+          category: '测试',
+        }),
+      ];
+
+      render(<OriginalList {...defaultProps} />);
+
+      const volumeButtons = screen.getAllByTitle('朗读');
+      await user.click(volumeButtons[0]);
+
+      // 验证 speechSynthesis.speak 被调用
+      expect(speakSpy).toHaveBeenCalledTimes(1);
+      // setup.ts 中 SpeechSynthesisUtterance 是一个 mock fn，
+      // 构造函数接收的文本参数可通过 mock.calls 获取
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const mockUtterance = (window as any).SpeechSynthesisUtterance as ReturnType<typeof vi.fn>;
+      expect(mockUtterance).toHaveBeenCalledTimes(1);
+      const utteranceText = String(mockUtterance.mock.calls[0][0]);
+      expect(utteranceText).not.toContain('<span');
+      expect(utteranceText).not.toContain('</span>');
+      expect(utteranceText).toContain('红色文字');
+      expect(utteranceText).toContain('和普通文字');
+
+      speakSpy.mockRestore();
+    });
+
+    it('handleSpeak 朗读前去除 Markdown 标记', async () => {
+      const user = userEvent.setup();
+      const speakSpy = vi.spyOn(window.speechSynthesis, 'speak');
+
+      recitationStore.originals = [
+        createOriginalItem({
+          id: 'md-2',
+          title: 'Markdown内容',
+          content: '**加粗文字** 和 `code` 以及 # 标题',
+          category: '测试',
+        }),
+      ];
+
+      render(<OriginalList {...defaultProps} />);
+
+      const volumeButtons = screen.getAllByTitle('朗读');
+      await user.click(volumeButtons[0]);
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const mockUtterance = (window as any).SpeechSynthesisUtterance as ReturnType<typeof vi.fn>;
+      expect(mockUtterance).toHaveBeenCalledTimes(1);
+      const utteranceText = String(mockUtterance.mock.calls[0][0]);
+      // Markdown 标记应被去除
+      expect(utteranceText).not.toContain('**');
+      expect(utteranceText).not.toContain('`');
+      expect(utteranceText).not.toContain('#');
+      expect(utteranceText).toContain('加粗文字');
+      expect(utteranceText).toContain('code');
+
+      speakSpy.mockRestore();
     });
   });
 });

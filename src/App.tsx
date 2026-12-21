@@ -8,10 +8,8 @@ import { OriginalList } from './components/OriginalList';
 import { OriginalDetailView } from './components/OriginalDetailView';
 import { OriginalEditor } from './components/OriginalEditor';
 import { CategoryListView } from './components/CategoryListView';
-import { AuthModal } from './components/AuthModal';
 import { useRecitationStore } from './store/recitationStore';
-import { useAuthStore } from './store/authStore';
-import { OriginalItem, initStorage } from './utils/storageUtils';
+import { OriginalItem, initStorage, getOriginalById } from './utils/storageUtils';
 
 // HistoryList is no longer used after removing the history tab
 
@@ -26,17 +24,16 @@ function detectBrowser(): string {
 
 function App() {
   const [activeTab, setActiveTab] = useState<'practice' | 'originals'>('practice');
-  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [showChromeWarning, setShowChromeWarning] = useState(false);
   const [leftWidth, setLeftWidth] = useState(50); // 左侧宽度百分比
   // 全局拖拽状态通过 ref 存储，避免 useEffect 闭包问题
   const isDraggingRef = useRef(false);
   const { loadHistory, loadOriginals, setOriginal, reset } = useRecitationStore();
-  const { loadUser, isLoading } = useAuthStore();
 
   const [isDragging, setIsDragging] = useState(false);
   const [viewingOriginal, setViewingOriginal] = useState<OriginalItem | null>(null);
   const [editingOriginal, setEditingOriginal] = useState<OriginalItem | null>(null);
+  const [isAddingOriginal, setIsAddingOriginal] = useState(false);
   const [viewingCategory, setViewingCategory] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -53,8 +50,7 @@ function App() {
   
   useEffect(() => {
     initStorage();
-    loadUser();
-  }, [loadUser]);
+  }, []);
   
   useEffect(() => {
     const browser = detectBrowser();
@@ -74,17 +70,9 @@ function App() {
     return () => window.removeEventListener('navigateToOriginals', handler);
   }, []);
   
-  if (isLoading) {
-    return (
-      <div className="h-screen flex items-center justify-center">
-        <div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin"></div>
-      </div>
-    );
-  }
-  
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-slate-100 flex flex-col">
-      <Header activeTab={activeTab} onTabChange={setActiveTab} onAuthClick={() => setIsAuthModalOpen(true)} />
+      <Header activeTab={activeTab} onTabChange={setActiveTab} />
 
       {showChromeWarning && (
         <div className="bg-amber-50 border-b border-amber-200">
@@ -164,25 +152,37 @@ function App() {
         
         {activeTab === 'originals' && (
           <>
-            {editingOriginal !== null ? (
-              <div className="flex-1 flex flex-col overflow-hidden">
-                <OriginalEditor
-                  isOpen={true}
-                  onClose={() => setEditingOriginal(null)}
-                  item={editingOriginal}
-                  onSave={() => {
-                    setEditingOriginal(null);
-                    loadOriginals();
-                  }}
-                  mode="page"
-                />
-              </div>
-            ) : viewingOriginal ? (
+              {isAddingOriginal || editingOriginal !== null ? (
+                <div className="flex-1 flex flex-col overflow-hidden">
+                  <OriginalEditor
+                    isOpen={true}
+                    onClose={() => {
+                      setIsAddingOriginal(false);
+                      setEditingOriginal(null);
+                    }}
+                    item={editingOriginal}
+                    onSave={() => {
+                      setIsAddingOriginal(false);
+                      setEditingOriginal(null);
+                      loadOriginals();
+                      // 如果编辑的是当前查看的 item，刷新详情页数据
+                      if (viewingOriginal) {
+                        const updated = getOriginalById(viewingOriginal.id);
+                        if (updated) {
+                          setViewingOriginal(updated);
+                        }
+                      }
+                    }}
+                    mode="page"
+                  />
+                </div>
+              ) : viewingOriginal ? (
               <div className="flex-1 flex flex-col overflow-hidden">
                 <OriginalDetailView
                   item={viewingOriginal}
                   onBack={() => setViewingOriginal(null)}
                   onRecite={handleSelectOriginal}
+                  onEdit={() => setEditingOriginal(viewingOriginal)}
                 />
               </div>
             ) : viewingCategory ? (
@@ -200,6 +200,7 @@ function App() {
                   onViewDetail={setViewingOriginal}
                   onEditDetail={setEditingOriginal}
                   onViewCategory={setViewingCategory}
+                  onAdd={() => setIsAddingOriginal(true)}
                 />
               </div>
             )}
@@ -214,13 +215,12 @@ function App() {
               背诵训练助手 - 提升表达能力，打造完美记忆
             </p>
             <p className="text-xs text-gray-400">
-              数据支持本地存储和云端同步
+              数据保存在本地浏览器或本地目录
             </p>
           </div>
         </div>
       </footer>
       
-      <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} />
     </div>
   );
 }

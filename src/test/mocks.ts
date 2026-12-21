@@ -103,45 +103,8 @@ export function createMockRecitationStore(
 }
 
 // ============================================================
-// Mock useAuthStore
-// ============================================================
-export interface MockAuthStore {
-  user: { id: string; email: string; username: string | null; avatar_url: string | null } | null;
-  isLoading: boolean;
-  error: string | null;
-  login: ReturnType<typeof vi.fn>;
-  signup: ReturnType<typeof vi.fn>;
-  logout: ReturnType<typeof vi.fn>;
-  updateUser: ReturnType<typeof vi.fn>;
-  loadUser: ReturnType<typeof vi.fn>;
-}
-
-export function createMockAuthStore(
-  overrides: Partial<MockAuthStore> = {}
-): MockAuthStore {
-  return {
-    user: null,
-    isLoading: false,
-    error: null,
-    login: vi.fn(),
-    signup: vi.fn(),
-    logout: vi.fn(),
-    updateUser: vi.fn(),
-    loadUser: vi.fn(),
-    ...overrides,
-  };
-}
-
-// ============================================================
 // 设置 recitationStore mock（用于需要完整 store 的测试文件内部使用）
 // ============================================================
 export function setupRecitationStoreMock(overrides?: Partial<MockRecitationStore>) {
   return createMockRecitationStore(overrides);
-}
-
-// ============================================================
-// 设置 authStore mock
-// ============================================================
-export function setupAuthStoreMock(overrides?: Partial<MockAuthStore>) {
-  return createMockAuthStore(overrides);
 }

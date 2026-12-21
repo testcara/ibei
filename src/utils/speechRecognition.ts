@@ -1,15 +1,10 @@
 /**
  * 语音识别服务
- * 支持三种模式：
- * 1. 中文 (zh-CN) - 使用浏览器 Web Speech API
- * 2. 英文 (en-US) - 使用浏览器 Web Speech API
- * 3. 远端 - 使用第三方 API（如 OpenAI Whisper）
- *
- * 优先使用 Web Speech API，适用于中文/英文背诵场景
- * 远端模式作为备用，支持更复杂的识别需求
+ * 仅使用浏览器内置 Web Speech API，支持中文 (zh-CN) 和英文 (en-US)。
+ * 无需后端服务或第三方 API。
  */
 
-export type SpeechMode = 'chinese' | 'english' | 'remote';
+export type SpeechMode = 'chinese' | 'english';
 
 export interface SpeechRecognitionResult {
   text: string;
@@ -54,6 +49,7 @@ interface SpeechRecognition extends EventTarget {
   interimResults: boolean;
   lang: string;
   maxAlternatives: number;
+  processLocally?: boolean;
   onresult: ((event: SpeechRecognitionEvent) => void) | null;
   onerror: ((event: SpeechRecognitionErrorEvent) => void) | null;
   onend: ((event: Event) => void) | null;
@@ -63,20 +59,73 @@ interface SpeechRecognition extends EventTarget {
   abort(): void;
 }
 
-interface SpeechRecognitionConstructor {
-  new (): SpeechRecognition;
+type SpeechLanguageAvailability = 'available' | 'downloading' | 'downloadable' | 'unavailable';
+
+interface SpeechLanguageOptions {
+  langs: string[];
+  processLocally?: boolean;
+  quality?: 'command' | 'dictation' | 'conversation';
 }
 
-// 检查浏览器是否支持 Web Speech API
+interface SpeechRecognitionConstructor {
+  new (): SpeechRecognition;
+  available?: (options: SpeechLanguageOptions) => Promise<SpeechLanguageAvailability>;
+  install?: (options: SpeechLanguageOptions) => Promise<boolean>;
+}
+
+type SpeechRecognitionWindow = Window & {
+  SpeechRecognition?: SpeechRecognitionConstructor;
+  webkitSpeechRecognition?: SpeechRecognitionConstructor;
+};
+
 function getSpeechRecognition(): SpeechRecognitionConstructor | null {
-  return (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition || null;
+  const w = window as SpeechRecognitionWindow;
+  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
 }
 
 export function isWebSpeechSupported(): boolean {
   return getSpeechRecognition() !== null;
 }
 
-// ============ 本地 Web Speech API 实现 ============
+/**
+ *  Firefox 等浏览器只提供本地识别，需要先下载语言包。
+ *  先检查在线/本地是否可用；都不可用时尝试安装本地语言包。
+ */
+export async function ensureSpeechLanguage(
+  lang: string,
+  onProgress?: (message: string) => void
+): Promise<{ ok: boolean; message?: string }> {
+  const Ctor = getSpeechRecognition();
+  if (!Ctor?.available || !Ctor.install) return { ok: true };
+
+  const options: SpeechLanguageOptions = {
+    langs: [lang],
+    processLocally: true,
+    quality: 'dictation',
+  };
+
+  try {
+    const remoteOrLocal = await Ctor.available({ ...options, processLocally: false });
+    if (remoteOrLocal === 'available') return { ok: true };
+
+    const local = await Ctor.available(options);
+    if (local === 'unavailable') {
+      return { ok: false, message: `当前浏览器不支持 ${lang} 的语音识别语言包，请手动输入背诵内容` };
+    }
+
+    if (local === 'downloadable' || local === 'downloading') {
+      onProgress?.(`正在下载 ${lang} 语音识别语言包，请稍候…`);
+      const installed = await Ctor.install(options);
+      if (!installed) {
+        return { ok: false, message: `${lang} 语音包下载失败，请检查网络或稍后重试；也可以手动输入` };
+      }
+    }
+
+    return { ok: true };
+  } catch {
+    return { ok: false, message: '检查语音识别语言包失败，请手动输入或稍后重试' };
+  }
+}
 
 class WebSpeechRecognitionService {
   private recognition: SpeechRecognition | null = null;
@@ -107,9 +156,10 @@ class WebSpeechRecognitionService {
     this.recognition.continuous = true;
     this.recognition.interimResults = true;
     this.recognition.maxAlternatives = 1;
-
-    // 根据模式设置语言
     this.recognition.lang = this.mode === 'english' ? 'en-US' : 'zh-CN';
+    if (/Firefox\//i.test(navigator.userAgent) && 'processLocally' in this.recognition) {
+      this.recognition.processLocally = true;
+    }
 
     this.recognition.onstart = () => {
       console.log('[Speech] 语音识别已启动');
@@ -132,7 +182,6 @@ class WebSpeechRecognitionService {
         }
       }
 
-      // 发送最终结果
       if (finalTranscript) {
         onResult({
           text: finalTranscript,
@@ -141,7 +190,6 @@ class WebSpeechRecognitionService {
         });
       }
 
-      // 发送中间结果（用于实时显示）
       if (interimTranscript) {
         onResult({
           text: interimTranscript,
@@ -153,7 +201,6 @@ class WebSpeechRecognitionService {
 
     this.recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
       console.error('[Speech] 识别错误:', event.error);
-      // 忽略 "no-speech" 和 "aborted" 错误（用户主动停止时正常触发）
       if (event.error === 'no-speech' || event.error === 'aborted') {
         return;
       }
@@ -161,6 +208,7 @@ class WebSpeechRecognitionService {
         'not-allowed': '麦克风权限被拒绝，请检查浏览器权限设置',
         'audio-capture': '无法捕获音频，请检查麦克风是否正常',
         'network': '网络错误，请检查网络连接',
+        'service-not-allowed': '语音识别语言包未安装或不可用，请手动输入或稍后重试',
         'bad-grammar': '语法错误',
         'language-not-supported': '当前语言不支持',
       };
@@ -169,12 +217,11 @@ class WebSpeechRecognitionService {
 
     this.recognition.onend = () => {
       console.log('[Speech] 语音识别已结束');
-      // 如果仍在监听状态（不是用户主动停止），则自动重启
-      // 避免在 iOS Safari 中识别自动停止的问题
+      // iOS Safari 等环境会自动停止识别，仍在监听时自动重启
       if (this.isListening && this.recognition) {
         try {
           this.recognition.start();
-        } catch (e) {
+        } catch {
           // 可能已启动，忽略错误
         }
       }
@@ -182,7 +229,7 @@ class WebSpeechRecognitionService {
 
     try {
       this.recognition.start();
-    } catch (e) {
+    } catch {
       onError('启动语音识别失败，请重试');
     }
   }
@@ -192,7 +239,7 @@ class WebSpeechRecognitionService {
     if (this.recognition) {
       try {
         this.recognition.stop();
-      } catch (e) {
+      } catch {
         // 忽略
       }
       this.recognition = null;
@@ -200,110 +247,8 @@ class WebSpeechRecognitionService {
   }
 }
 
-// ============ 远端 API 实现 ============
-
-class RemoteSpeechRecognitionService {
-  private mediaRecorder: MediaRecorder | null = null;
-  private audioChunks: Blob[] = [];
-  private onResult: SpeechRecognitionCallback | null = null;
-  private onError: SpeechErrorCallback | null = null;
-  private apiUrl: string;
-  private apiKey: string;
-  private model: string;
-
-  constructor() {
-    const config = getRemoteSpeechConfig();
-    this.apiUrl = config.apiUrl;
-    this.apiKey = config.apiKey;
-    this.model = config.model;
-  }
-
-  async start(
-    onResult: SpeechRecognitionCallback,
-    onError: SpeechErrorCallback
-  ): Promise<void> {
-    if (!this.apiUrl) {
-      onError('远端语音识别 API 未配置，请在设置中配置 API URL');
-      return;
-    }
-
-    this.onResult = onResult;
-    this.onError = onError;
-    this.audioChunks = [];
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      this.mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
-
-      this.mediaRecorder.ondataavailable = (event) => {
-        if (event.data.size > 0) {
-          this.audioChunks.push(event.data);
-        }
-      };
-
-      this.mediaRecorder.onstop = async () => {
-        const audioBlob = new Blob(this.audioChunks, { type: 'audio/webm' });
-        await this.sendToRemote(audioBlob);
-        // 停止所有轨道释放麦克风
-        stream.getTracks().forEach((track) => track.stop());
-      };
-
-      this.mediaRecorder.onerror = () => {
-        onError('录音设备出错');
-        stream.getTracks().forEach((track) => track.stop());
-      };
-
-      this.mediaRecorder.start(1000); // 每秒收集一次数据
-    } catch (e) {
-      onError('无法访问麦克风，请检查权限设置');
-    }
-  }
-
-  stop(): void {
-    if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
-      this.mediaRecorder.stop();
-    }
-  }
-
-  private async sendToRemote(audioBlob: Blob): Promise<void> {
-    try {
-      const formData = new FormData();
-      formData.append('file', audioBlob, 'recording.webm');
-      formData.append('model', this.model || 'whisper-1');
-
-      const headers: Record<string, string> = {};
-      if (this.apiKey) {
-        headers['Authorization'] = `Bearer ${this.apiKey}`;
-      }
-
-      const response = await fetch(this.apiUrl, {
-        method: 'POST',
-        headers,
-        body: formData,
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-      }
-
-      const data = await response.json();
-      const text = data.text || '';
-
-      this.onResult?.({
-        text,
-        isFinal: true,
-        confidence: 1,
-      });
-    } catch (e) {
-      this.onError?.(e instanceof Error ? e.message : '远端识别失败');
-    }
-  }
-}
-
-// ============ 统一服务入口 ============
-
 export class SpeechRecognitionService {
-  private service: WebSpeechRecognitionService | RemoteSpeechRecognitionService | null = null;
+  private service: WebSpeechRecognitionService | null = null;
   private mode: SpeechMode = 'chinese';
 
   constructor(mode: SpeechMode) {
@@ -322,23 +267,14 @@ export class SpeechRecognitionService {
     onResult: SpeechRecognitionCallback,
     onError: SpeechErrorCallback
   ): void {
-    // 停止之前的服务
     this.stop();
-
-    if (this.mode === 'remote') {
-      this.service = new RemoteSpeechRecognitionService();
-      (this.service as RemoteSpeechRecognitionService).start(onResult, onError);
-    } else {
-      this.service = new WebSpeechRecognitionService(this.mode);
-      (this.service as WebSpeechRecognitionService).start(onResult, onError);
-    }
+    this.service = new WebSpeechRecognitionService(this.mode);
+    this.service.start(onResult, onError);
   }
 
   stop(): void {
-    if (this.service) {
-      this.service.stop();
-      this.service = null;
-    }
+    this.service?.stop();
+    this.service = null;
   }
 
   isRunning(): boolean {
@@ -346,7 +282,6 @@ export class SpeechRecognitionService {
   }
 }
 
-// 导出单例
 let _speechService: SpeechRecognitionService | null = null;
 
 export function getSpeechService(mode?: SpeechMode): SpeechRecognitionService {
@@ -360,7 +295,7 @@ export function getSpeechService(mode?: SpeechMode): SpeechRecognitionService {
 
 export function getDefaultSpeechMode(): SpeechMode {
   const saved = localStorage.getItem('speech_mode') as SpeechMode | null;
-  return saved || 'chinese';
+  return saved === 'chinese' || saved === 'english' ? saved : 'chinese';
 }
 
 export function saveSpeechMode(mode: SpeechMode): void {
@@ -368,62 +303,5 @@ export function saveSpeechMode(mode: SpeechMode): void {
 }
 
 export function getSpeechModeLabel(mode: SpeechMode): string {
-  const labels: Record<SpeechMode, string> = {
-    chinese: '中文',
-    english: '英文',
-    remote: '远端',
-  };
-  return labels[mode];
-}
-
-export interface RemoteSpeechConfig {
-  apiUrl: string;
-  apiKey: string;
-  model: string;
-}
-
-const DEFAULT_REMOTE_MODEL = 'whisper-1';
-
-/**
- * 获取远端语音识别配置
- * 优先级：.env 环境变量 > localStorage 手动配置 > 默认值
- */
-export function getRemoteSpeechConfig(): RemoteSpeechConfig {
-  const envUrl = import.meta.env.VITE_SPEECH_API_URL as string | undefined;
-  const envKey = import.meta.env.VITE_SPEECH_API_KEY as string | undefined;
-  const envModel = import.meta.env.VITE_SPEECH_API_MODEL as string | undefined;
-
-  return {
-    apiUrl: (envUrl && envUrl.trim()) || localStorage.getItem('remote_speech_api_url') || '',
-    apiKey: (envKey && envKey.trim()) || localStorage.getItem('remote_speech_api_key') || '',
-    model:
-      (envModel && envModel.trim()) ||
-      localStorage.getItem('remote_speech_api_model') ||
-      DEFAULT_REMOTE_MODEL,
-  };
-}
-
-/**
- * 检查远端语音识别是否已配置（至少需要 API URL）
- */
-export function isRemoteSpeechConfigured(): boolean {
-  const config = getRemoteSpeechConfig();
-  return config.apiUrl.trim().length > 0;
-}
-
-/**
- * 保存远端语音识别配置到 localStorage（页面内弹窗使用）
- */
-export function saveRemoteSpeechConfig(apiUrl: string, apiKey: string, model: string): void {
-  localStorage.setItem('remote_speech_api_url', apiUrl.trim());
-  if (apiKey.trim()) {
-    localStorage.setItem('remote_speech_api_key', apiKey.trim());
-  } else {
-    localStorage.removeItem('remote_speech_api_key');
-  }
-  if (model.trim()) {
-    localStorage.setItem('remote_speech_api_model', model.trim());
-  } else {
-    localStorage.removeItem('remote_speech_api_model');
-  }
+  return mode === 'english' ? '英文' : '中文';
 }

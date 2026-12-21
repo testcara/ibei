@@ -3,8 +3,7 @@ import { Mic, MicOff, Send, RotateCcw, PlayCircle, Volume2, AlertCircle, CheckCi
 import { useRecitationStore } from '../store/recitationStore';
 import { smartCorrectTranscript, phoneticCorrectEnglish, analyzeRecognitionResult, formatAnalysisResult } from '../utils/speechCorrection';
 import { rhythmAnalyzer } from '../utils/smartRecitation';
-import { SpeechRecognitionService, SpeechMode, getSpeechService, isWebSpeechSupported, getSpeechModeLabel, getDefaultSpeechMode, saveSpeechMode, isRemoteSpeechConfigured } from '../utils/speechRecognition';
-import { SpeechApiConfigModal } from './SpeechApiConfigModal';
+import { SpeechRecognitionService, SpeechMode, getSpeechService, isWebSpeechSupported, getSpeechModeLabel, getDefaultSpeechMode, saveSpeechMode, ensureSpeechLanguage } from '../utils/speechRecognition';
 
 export function RecitationArea() {
   const {
@@ -25,14 +24,13 @@ export function RecitationArea() {
   // 状态
   const [isRecording, setIsRecording] = useState(false);
   const [listeningError, setListeningError] = useState<string | null>(null);
+  const [speechNotice, setSpeechNotice] = useState<string | null>(null);
   const [rhythmMetrics, setRhythmMetrics] = useState<any>(null);
   const [micLevel, setMicLevel] = useState(0);
   const [speechMode, setSpeechMode] = useState<SpeechMode>(getDefaultSpeechMode());
   const [showModeMenu, setShowModeMenu] = useState(false);
   const [webSpeechSupported, setWebSpeechSupported] = useState(true);
   const [interimText, setInterimText] = useState('');  // 实时识别的中间文本
-  const [showApiConfigModal, setShowApiConfigModal] = useState(false);
-  const [remoteConfigured, setRemoteConfigured] = useState(() => isRemoteSpeechConfigured());
 
   // refs
   const speechServiceRef = useRef<SpeechRecognitionService | null>(null);
@@ -134,6 +132,8 @@ export function RecitationArea() {
     setSpeechMode(mode);
     saveSpeechMode(mode);
     setShowModeMenu(false);
+    setListeningError(null);
+    setSpeechNotice(null);
     // 如果正在录音，提示用户
     if (isRecording) {
       setListeningError('已切换识别模式，请停止录音后重新开始');
@@ -142,15 +142,25 @@ export function RecitationArea() {
 
   // 开始录音
   const handleStartRecording = useCallback(async () => {
-    if (speechMode !== 'remote' && !webSpeechSupported) {
+    if (!webSpeechSupported) {
       setListeningError('当前浏览器不支持语音识别，请使用 Chrome、Edge 或 Safari 浏览器');
       return;
     }
     setListeningError(null);
+    setSpeechNotice(null);
     setInterimText('');
     accumulatedRef.current = recitation || '';
     rhythmAnalyzer.startSession();
     recordStartRef.current = Date.now();
+
+    const lang = speechMode === 'english' ? 'en-US' : 'zh-CN';
+    const prepared = await ensureSpeechLanguage(lang, setSpeechNotice);
+    if (!prepared.ok) {
+      setListeningError(prepared.message || '语音识别不可用，请手动输入背诵内容');
+      setSpeechNotice(null);
+      return;
+    }
+    setSpeechNotice(null);
 
     try {
       await startMicMonitor();
@@ -205,6 +215,7 @@ export function RecitationArea() {
     setIsRecording(false);
     stopMicMonitor();
     setInterimText('');
+    setSpeechNotice(null);
   }, [stopMicMonitor]);
 
   // 取消录音
@@ -213,6 +224,7 @@ export function RecitationArea() {
     setIsRecording(false);
     stopMicMonitor();
     setInterimText('');
+    setSpeechNotice(null);
   }, [stopMicMonitor]);
 
   // 提交分析
@@ -236,6 +248,7 @@ export function RecitationArea() {
     reset();
     accumulatedRef.current = '';
     setListeningError(null);
+    setSpeechNotice(null);
     setIsRecording(false);
     setInterimText('');
     setRhythmMetrics(null);
@@ -311,14 +324,6 @@ export function RecitationArea() {
                   {speechMode === 'english' && <CheckCircle className="w-3 h-3" />}
                   英文识别
                   <span className="ml-auto text-[10px] text-gray-400">Web</span>
-                </button>
-                <button
-                  onClick={() => handleSwitchMode('remote')}
-                  className={`w-full text-left px-3 py-2 text-xs hover:bg-gray-50 flex items-center gap-2 ${speechMode === 'remote' ? 'text-primary-600 font-medium bg-primary-50' : 'text-gray-700'}`}
-                >
-                  {speechMode === 'remote' && <CheckCircle className="w-3 h-3" />}
-                  远端识别
-                  <span className="ml-auto text-[10px] text-gray-400">API</span>
                 </button>
               </div>
             )}
@@ -422,6 +427,16 @@ export function RecitationArea() {
         </div>
       )}
 
+      {/* 语音包准备提示 */}
+      {speechNotice && !listeningError && (
+        <div className="mt-4 p-3 bg-info-50 border border-info-200 rounded-lg">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-info-500" />
+            <span className="text-sm text-info-700">{speechNotice}</span>
+          </div>
+        </div>
+      )}
+
       {/* 错误提示 */}
       {listeningError && (
         <div className="mt-4 p-3 bg-danger-50 border border-danger-200 rounded-lg">
@@ -443,20 +458,20 @@ export function RecitationArea() {
             <div className="h-full bg-success-500 transition-all duration-100" style={{ width: `${Math.round(micLevel * 100)}%` }} />
           </div>
           <p className="mt-1 text-xs text-success-600">
-            使用 {getSpeechModeLabel(speechMode)} 模式，{speechMode === 'chinese' ? '支持中文识别' : speechMode === 'english' ? '支持英文识别' : '调用远端 API'}
+            使用 {getSpeechModeLabel(speechMode)} 模式，{speechMode === 'english' ? '支持英文识别' : '支持中文识别'}
           </p>
         </div>
       )}
 
       {/* Web Speech 不支持提示 */}
-      {speechMode !== 'remote' && !webSpeechSupported && !isReciting && (
+      {!webSpeechSupported && !isReciting && (
         <div className="mt-4 p-3 bg-warning-50 border border-warning-200 rounded-lg">
           <div className="flex items-start gap-2">
             <AlertCircle className="w-5 h-5 text-warning-600 mt-0.5" />
             <div>
               <span className="text-sm text-warning-700 font-medium">当前浏览器不支持语音识别</span>
               <p className="mt-1 text-xs text-warning-600">
-                请使用 Chrome、Edge 或 Safari 浏览器以获得最佳体验。或切换到"远端"模式使用第三方 API。
+                请使用 Chrome、Edge 或 Safari 浏览器以获得最佳体验。
               </p>
             </div>
           </div>
@@ -526,46 +541,13 @@ export function RecitationArea() {
         <div className="mt-4 p-3 bg-info-50 border border-info-200 rounded-lg flex-shrink-0">
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-info-500" />
-            {speechMode === 'remote' ? (
-              remoteConfigured ? (
-                <span className="text-sm text-info-700">
-                  远端模式已配置
-                  <button
-                    onClick={() => setShowApiConfigModal(true)}
-                    className="ml-1 text-primary-600 underline hover:text-primary-700"
-                  >
-                    修改配置
-                  </button>
-                </span>
-              ) : (
-                <span className="text-sm text-info-700">
-                  远端模式：使用第三方 API 进行语音识别，需配置 API 密钥。
-                  <button
-                    onClick={() => setShowApiConfigModal(true)}
-                    className="ml-1 text-primary-600 underline hover:text-primary-700 font-medium"
-                  >
-                    点击此处配置
-                  </button>
-                </span>
-              )
-            ) : (
-              <span className="text-sm text-info-700">
-                使用浏览器内置语音识别（{getSpeechModeLabel(speechMode)}），无需后端服务，支持实时识别。
-              </span>
-            )}
+            <span className="text-sm text-info-700">
+              使用浏览器内置语音识别（{getSpeechModeLabel(speechMode)}），无需后端服务，支持实时识别。
+            </span>
           </div>
         </div>
       )}
 
-      {/* API 配置弹窗 */}
-      <SpeechApiConfigModal
-        isOpen={showApiConfigModal}
-        onClose={() => setShowApiConfigModal(false)}
-        onSaved={() => {
-          setRemoteConfigured(true);
-          setShowApiConfigModal(false);
-        }}
-      />
     </div>
   );
 }

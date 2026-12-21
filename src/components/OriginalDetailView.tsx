@@ -1,10 +1,12 @@
-import { ArrowLeft, BookOpen, Clock, RotateCcw, PlayCircle } from 'lucide-react';
+import { ArrowLeft, BookOpen, Clock, RotateCcw, PlayCircle, Pencil } from 'lucide-react';
 import { OriginalItem } from '../utils/storageUtils';
+import { MarkdownContent } from './MarkdownContent';
 
 interface OriginalDetailViewProps {
   item: OriginalItem;
   onBack: () => void;
   onRecite: (item: OriginalItem) => void;
+  onEdit?: () => void;
 }
 
 function getScoreColorClass(score: number): string {
@@ -13,7 +15,7 @@ function getScoreColorClass(score: number): string {
   return 'text-red-600 bg-red-50';
 }
 
-export function OriginalDetailView({ item, onBack, onRecite }: OriginalDetailViewProps) {
+export function OriginalDetailView({ item, onBack, onRecite, onEdit }: OriginalDetailViewProps) {
   const formatDate = (timestamp: number) => {
     return new Date(timestamp).toLocaleDateString('zh-CN', {
       year: 'numeric',
@@ -35,13 +37,24 @@ export function OriginalDetailView({ item, onBack, onRecite }: OriginalDetailVie
           <ArrowLeft className="w-5 h-5" />
           <span className="text-sm font-medium">返回列表</span>
         </button>
-        <button
-          onClick={() => onRecite(item)}
-          className="btn-primary flex items-center gap-2 text-sm"
-        >
-          <PlayCircle className="w-4 h-4" />
-          开始背诵
-        </button>
+        <div className="flex items-center gap-3">
+          {onEdit && (
+            <button
+              onClick={onEdit}
+              className="flex items-center gap-2 px-4 py-2 text-gray-700 hover:text-gray-900 hover:bg-gray-100 rounded-lg font-medium transition-colors text-sm"
+            >
+              <Pencil className="w-4 h-4" />
+              编辑
+            </button>
+          )}
+          <button
+            onClick={() => onRecite(item)}
+            className="btn-primary flex items-center gap-2 text-sm"
+          >
+            <PlayCircle className="w-4 h-4" />
+            开始背诵
+          </button>
+        </div>
       </div>
 
       {/* 原文标题区 */}
@@ -84,11 +97,7 @@ export function OriginalDetailView({ item, onBack, onRecite }: OriginalDetailVie
       {/* 全文内容 */}
       <div className="flex-1 overflow-y-auto">
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-8">
-          <div className="prose prose-gray max-w-none">
-            <p className="text-gray-800 leading-relaxed whitespace-pre-wrap text-base">
-              {item.content}
-            </p>
-          </div>
+          <MarkdownContent content={item.content} className="text-gray-800 leading-relaxed text-base" />
         </div>
       </div>
     </div>

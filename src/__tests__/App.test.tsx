@@ -1,24 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
-import { createMockRecitationStore, createMockAuthStore } from '../test/mocks';
+import { createMockRecitationStore } from '../test/mocks';
 
 // Mock stores
 const recitationStore = createMockRecitationStore();
-const authStore = createMockAuthStore({ isLoading: false, user: null });
 
 vi.mock('../store/recitationStore', () => ({
   useRecitationStore: (selector?: (state: typeof recitationStore) => unknown) => {
     if (typeof selector === 'function') return selector(recitationStore);
     return recitationStore;
-  },
-}));
-
-vi.mock('../store/authStore', () => ({
-  useAuthStore: (selector?: (state: typeof authStore) => unknown) => {
-    if (typeof selector === 'function') return selector(authStore);
-    return authStore;
   },
 }));
 
@@ -44,9 +36,6 @@ vi.mock('../components/EvaluationResult', () => ({
 vi.mock('../components/OriginalList', () => ({
   OriginalList: ({
     onViewCategory,
-    onSelect,
-    onViewDetail,
-    onEditDetail,
   }: {
     onViewCategory?: (cat: string) => void;
     onSelect?: (id: string) => void;
@@ -102,22 +91,6 @@ vi.mock('../components/OriginalEditor', () => ({
   ),
 }));
 
-vi.mock('../components/AuthModal', () => ({
-  AuthModal: () => <div data-testid="auth-modal">AuthModal</div>,
-}));
-
-// Mock supabase
-vi.mock('../lib/supabaseClient', () => ({
-  supabase: {
-    auth: {
-      getSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
-      onAuthStateChange: vi.fn().mockReturnValue({
-        data: { subscription: { unsubscribe: vi.fn() } },
-      }),
-    },
-  },
-}));
-
 // Mock child components to avoid complex rendering
 vi.mock('../components/Header', () => ({
   Header: ({
@@ -126,7 +99,6 @@ vi.mock('../components/Header', () => ({
   }: {
     activeTab: string;
     onTabChange: (tab: string) => void;
-    onAuthClick: () => void;
   }) => (
     <div data-testid="header">
       <span>Header: {activeTab}</span>
@@ -149,7 +121,6 @@ vi.mock('../components/Header', () => ({
 describe('App', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    authStore.isLoading = false;
     recitationStore.originals = [];
     recitationStore.evaluation = null;
   });
@@ -168,17 +139,9 @@ describe('App', () => {
       expect(screen.getByTestId('original-input')).toBeInTheDocument();
     });
 
-    it('authStore 加载中时应显示 loading', () => {
-      authStore.isLoading = true;
-
+    it('不应渲染登录弹窗', () => {
       render(<App />);
-
-      // 应显示某种加载状态
-      const loadingElement =
-        screen.queryByText(/加载中|loading/i) ||
-        screen.queryByRole('status');
-      // 如果上述都不存在，至少应不崩溃
-      expect(document.body).toBeTruthy();
+      expect(screen.queryByText(/登录|注册/)).not.toBeInTheDocument();
     });
   });
 
@@ -282,11 +245,6 @@ describe('App', () => {
     it('组件挂载时应调用 loadHistory 和 initStorage', () => {
       render(<App />);
       expect(recitationStore.loadHistory).toHaveBeenCalled();
-    });
-
-    it('authStore 加载中不崩溃', () => {
-      authStore.isLoading = true;
-      expect(() => render(<App />)).not.toThrow();
     });
   });
 });

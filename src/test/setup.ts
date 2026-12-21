@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { vi } from 'vitest';
+import { beforeEach, vi } from 'vitest';
 
 // ============================================================
 // Mock window.speechSynthesis（非浏览器环境下不存在）
@@ -8,6 +8,11 @@ const mockSpeechSynthesisUtterance = vi.fn();
 const mockSpeak = vi.fn();
 const mockCancel = vi.fn();
 const mockGetVoices = vi.fn(() => []);
+
+// 暴露到全局，供测试文件引用
+(vi as unknown as Record<string, unknown>).mockSpeechSynthesisUtterance = mockSpeechSynthesisUtterance;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+(globalThis as any).mockSpeechSynthesisUtterance = mockSpeechSynthesisUtterance;
 
 Object.defineProperty(window, 'SpeechSynthesisUtterance', {
   value: mockSpeechSynthesisUtterance,

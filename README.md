@@ -1,57 +1,77 @@
-# React + TypeScript + Vite
+# 背诵训练助手（ibei）
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+一个基于 React + TypeScript + Vite 的背诵训练 Web 应用：输入或选择一段原文，通过浏览器语音识别（或手动输入）完成背诵，然后从内容覆盖度、表达准确度和完整度三个维度自动评分，并逐句、逐字标出遗漏和错误，帮助定位需要巩固的部分。
 
-Currently, two official plugins are available:
+## 功能
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- **训练模式**：左侧原文、右侧背诵区，中间分隔条可拖拽调整宽度。
+- **语音识别**：使用浏览器内置 Web Speech API，支持中文 / 英文识别，识别结果会结合原文做智能纠错；无需后端服务或第三方 API。
+- **背诵辅助**：开始背诵后自动隐藏原文，可朗读原文、临时查看原文、朗读自己的背诵内容；记录语速、停顿次数和节奏评分。
+- **自动评分**：总分 = 内容覆盖度 50% + 表达准确度 30% + 完整度 20%；≥90 为优秀、≥75 为良好、≥60 为及格。评分后原文按字高亮：绿色匹配、灰色遗漏、红色错误。
+- **原文库**：按分类管理原文，支持新增、编辑、查看详情和一键带入训练。
+- **练习记录**：每次提交都会保存分数、等级和次数，可查看同一原文多轮练习的进步。
+- **数据存储**：默认存入浏览器 IndexedDB；在 Chrome / Edge 中可授权一个本地目录，把数据以 JSON 文件保存。
 
-## Expanding the ESLint configuration
+## 技术栈
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+React 18、TypeScript 5.8、Vite 6、Tailwind CSS 3、Zustand 4、Vitest。
 
-```js
-export default tseslint.config({
-  extends: [
-    // Remove ...tseslint.configs.recommended and replace with this
-    ...tseslint.configs.recommendedTypeChecked,
-    // Alternatively, use this for stricter rules
-    ...tseslint.configs.strictTypeChecked,
-    // Optionally, add this for stylistic rules
-    ...tseslint.configs.stylisticTypeChecked,
-  ],
-  languageOptions: {
-    // other options...
-    parserOptions: {
-      project: ['./tsconfig.node.json', './tsconfig.app.json'],
-      tsconfigRootDir: import.meta.dirname,
-    },
-  },
-})
+## 快速开始
+
+需要 Node.js 18 或更高版本。项目不需要配置任何环境变量。
+
+```bash
+# 安装依赖
+npm install
+
+# 启动开发服务器
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+打开终端输出的本地地址即可使用。项目根目录中历史遗留的 `.env` 已不再被使用，可以删除。
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## 使用流程
 
-export default tseslint.config({
-  extends: [
-    // other configs...
-    // Enable lint rules for React
-    reactX.configs['recommended-typescript'],
-    // Enable lint rules for React DOM
-    reactDom.configs.recommended,
-  ],
-  languageOptions: {
-    // other options...
-    parserOptions: {
-      project: ['./tsconfig.node.json', './tsconfig.app.json'],
-      tsconfigRootDir: import.meta.dirname,
-    },
-  },
-})
+1. 在顶部切换到**训练**页，在左侧粘贴或输入原文；也可以点左侧的“从原文库选择”，或到**原文库**页新增原文后一键带入。
+2. 点击“开始背诵”：原文自动隐藏，点“开始录音”后朗读，识别文本实时出现在右侧；也可以用键盘直接输入。
+3. 说完后点“停止录音”，再点“提交”。系统会给出总分、分项分数、逐句差异、改进建议和逐字高亮结果。
+4. 点“再来一遍”清空背诵内容重新练习，同一原文的多轮成绩会累积显示；点“重置”清空整个训练区。
+5. 需要切换识别语言时，使用右侧的语音模式菜单（中文 / 英文）。
+
+**浏览器说明**：
+
+- Chrome / Edge：内置识别依赖 Google 服务，某些网络环境下不可用，可能识别不出文字。
+- Firefox：使用设备端本地识别，首次使用某种语言时应用会自动检查并下载对应语言包（体积较大），下载完成后才能识别；也可以直接在右侧文本框手动输入背诵内容。
+- Safari：对内置识别支持较好。
+- 本地目录存储（选择文件夹保存 JSON）需要 Chrome / Edge 支持的 File System Access API。麦克风权限需在浏览器弹窗中允许。
+
+如果识别失败导致文本框为空，提交按钮会保持禁用；手动输入文字后即可提交。
+
+## 常用命令
+
+| 命令 | 说明 |
+| --- | --- |
+| `npm run dev` | 启动开发服务器（HMR） |
+| `npm run build` | TypeScript 检查并构建生产版本到 `dist/` |
+| `npm run preview` | 本地预览构建结果 |
+| `npm run check` | 仅运行 TypeScript 类型检查 |
+| `npm run lint` | 运行 ESLint |
+| `npm test` | 运行 Vitest 测试 |
+| `npm run test:watch` | 监听模式运行测试 |
+| `npm run test:coverage` | 运行测试并生成覆盖率报告 |
+
+## 目录结构
+
+```text
+src/
+├── App.tsx                 # 页面布局、训练/原文库切换
+├── components/             # 原文输入、背诵区、评分结果、原文库等 UI
+├── hooks/                  # 主题等通用 Hook
+├── lib/                    # 通用工具
+├── pages/                  # 页面组件
+├── store/                  # Zustand 状态：背诵练习
+├── utils/                  # 语音识别、评分算法、文本分析、存储
+└── test/                   # 测试基础设施
 ```
+
+评分算法见 `src/utils/textAnalyzer.ts`，语音识别见 `src/utils/speechRecognition.ts`，存储逻辑见 `src/utils/storageUtils.ts`。
