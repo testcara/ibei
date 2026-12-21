@@ -9,7 +9,7 @@ import { OriginalDetailView } from './components/OriginalDetailView';
 import { OriginalEditor } from './components/OriginalEditor';
 import { CategoryListView } from './components/CategoryListView';
 import { useRecitationStore } from './store/recitationStore';
-import { OriginalItem, initStorage, getOriginalById } from './utils/storageUtils';
+import { OriginalItem, initStorage, getOriginalById, requestPersistentStorage } from './utils/storageUtils';
 
 // HistoryList is no longer used after removing the history tab
 
@@ -24,6 +24,7 @@ function detectBrowser(): string {
 
 function App() {
   const [activeTab, setActiveTab] = useState<'practice' | 'originals'>('practice');
+  const [storageReady, setStorageReady] = useState(false);
   const [showChromeWarning, setShowChromeWarning] = useState(false);
   const [leftWidth, setLeftWidth] = useState(50); // 左侧宽度百分比
   // 全局拖拽状态通过 ref 存储，避免 useEffect 闭包问题
@@ -49,9 +50,21 @@ function App() {
   };
   
   useEffect(() => {
-    initStorage();
-  }, []);
-  
+    let cancelled = false;
+    initStorage()
+      .catch(() => {})
+      .finally(() => {
+        if (cancelled) return;
+        loadHistory();
+        loadOriginals();
+        setStorageReady(true);
+      });
+    requestPersistentStorage().catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [loadHistory, loadOriginals]);
+
   useEffect(() => {
     const browser = detectBrowser();
     const dismissed = localStorage.getItem('chrome_warning_dismissed');
@@ -61,15 +74,19 @@ function App() {
   }, []);
 
   useEffect(() => {
-    loadHistory();
-  }, [loadHistory]);
-
-  useEffect(() => {
     const handler = () => setActiveTab('originals');
     window.addEventListener('navigateToOriginals', handler);
     return () => window.removeEventListener('navigateToOriginals', handler);
   }, []);
-  
+
+  if (!storageReady) {
+    return (
+      <div className="h-screen flex items-center justify-center">
+        <div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin"></div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-slate-100 flex flex-col">
       <Header activeTab={activeTab} onTabChange={setActiveTab} />
@@ -215,7 +232,7 @@ function App() {
               背诵训练助手 - 提升表达能力，打造完美记忆
             </p>
             <p className="text-xs text-gray-400">
-              数据保存在本地浏览器或本地目录
+              数据保存在浏览器本地，可在原文库页导出备份
             </p>
           </div>
         </div>

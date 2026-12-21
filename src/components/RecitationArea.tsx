@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { Mic, MicOff, Send, RotateCcw, PlayCircle, Volume2, AlertCircle, CheckCircle, Sparkles, Clock, Globe } from 'lucide-react';
 import { useRecitationStore } from '../store/recitationStore';
 import { smartCorrectTranscript, phoneticCorrectEnglish, analyzeRecognitionResult, formatAnalysisResult } from '../utils/speechCorrection';
-import { rhythmAnalyzer } from '../utils/smartRecitation';
+import { rhythmAnalyzer, RecitationMetrics } from '../utils/smartRecitation';
 import { SpeechRecognitionService, SpeechMode, getSpeechService, isWebSpeechSupported, getSpeechModeLabel, getDefaultSpeechMode, saveSpeechMode, ensureSpeechLanguage } from '../utils/speechRecognition';
 
 export function RecitationArea() {
@@ -25,7 +25,7 @@ export function RecitationArea() {
   const [isRecording, setIsRecording] = useState(false);
   const [listeningError, setListeningError] = useState<string | null>(null);
   const [speechNotice, setSpeechNotice] = useState<string | null>(null);
-  const [rhythmMetrics, setRhythmMetrics] = useState<any>(null);
+  const [rhythmMetrics, setRhythmMetrics] = useState<RecitationMetrics | null>(null);
   const [micLevel, setMicLevel] = useState(0);
   const [speechMode, setSpeechMode] = useState<SpeechMode>(getDefaultSpeechMode());
   const [showModeMenu, setShowModeMenu] = useState(false);
@@ -202,9 +202,10 @@ export function RecitationArea() {
 
       setIsRecording(true);
       console.log(`[Speech] 录音开始，模式: ${speechMode}`);
-    } catch (err: any) {
+    } catch (err) {
       console.error('[Speech] 启动录音失败:', err);
-      setListeningError('无法启动录音：' + (err.message || '麦克风权限被拒绝'));
+      const message = err instanceof Error ? err.message : '';
+      setListeningError('无法启动录音：' + (message || '麦克风权限被拒绝'));
       stopMicMonitor();
     }
   }, [speechMode, webSpeechSupported, original, recitation, setRecitation, startMicMonitor, stopMicMonitor]);

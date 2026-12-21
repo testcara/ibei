@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { X, Save, ArrowLeft, Plus, Trash2 } from 'lucide-react';
-import { OriginalItem, saveOriginal, generateId, getAllCategories, addUserCategory, removeUserCategory, getUserCategories } from '../utils/storageUtils';
+import { OriginalItem, saveOriginal, generateId, getAllCategories, addUserCategory, removeUserCategory } from '../utils/storageUtils';
 import { MarkdownContent } from './MarkdownContent';
 
 interface OriginalEditorProps {
@@ -16,7 +16,7 @@ const DEFAULT_CATEGORIES = ['诗词', '散文'];
 function getPlainTextLength(text: string): number {
   return text
     .replace(/<[^>]+>/g, '')
-    .replace(/[#*>`\-_\[\]\(\)!]/g, '')
+    .replace(/[#*>`\-_[\]()!]/g, '')
     .trim().length;
 }
 

@@ -252,7 +252,7 @@ function correctByPhoneticMap(transcript: string, originalText: string): { text:
   
   // 按长度降序排序，避免短词干扰长词
   const sortedEntries = Object.entries(PHONETIC_MAP)
-    .filter(([_, correct]) => lowerEngWords.includes(correct.toLowerCase()))
+    .filter(([, correct]) => lowerEngWords.includes(correct.toLowerCase()))
     .sort((a, b) => b[0].length - a[0].length);
   
   for (const [error, correct] of sortedEntries) {
@@ -438,7 +438,7 @@ export function analyzeRecognitionResult(originalText: string, transcript: strin
     const trimmed = sentence.trim();
     if (trimmed.length < 3) continue;
     
-    const chineseChars = trimmed.replace(/[a-zA-Z0-9\s\(\)\[\]{}\/\\\-_.,;:!?"']/g, '');
+    const chineseChars = trimmed.replace(/[a-zA-Z0-9\s()[[\]{}/\\\-_.,;:!?"']/g, '');
     
     if (chineseChars.length === 0) continue;
     
@@ -482,8 +482,8 @@ export function analyzeRecognitionResult(originalText: string, transcript: strin
     ? (exactCount * 1 + fuzzyCount * 0.5) / englishWords.length 
     : 0;
 
-  const allChineseOriginal = originalText.replace(/[a-zA-Z0-9\s\(\)\[\]{}\/\\\-_.,;:!?"']/g, '');
-  const allChineseTranscript = transcript.replace(/[a-zA-Z0-9\s\(\)\[\]{}\/\\\-_.,;:!?"']/g, '');
+  const allChineseOriginal = originalText.replace(/[a-zA-Z0-9\s()[[\]{}/\\\-_.,;:!?"']/g, '');
+  const allChineseTranscript = transcript.replace(/[a-zA-Z0-9\s()[[\]{}/\\\-_.,;:!?"']/g, '');
   
   result.stats.totalChineseChars = allChineseOriginal.length;
   result.stats.recognizedChineseChars = lcsLength(allChineseOriginal, allChineseTranscript);

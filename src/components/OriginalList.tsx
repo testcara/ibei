@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { BookOpen, Plus, Edit, Trash2, PlayCircle, Volume2, ChevronDown, ChevronUp, Filter, Search, RotateCcw, Tag, AlertTriangle } from 'lucide-react';
+import { BookOpen, Plus, Edit, Trash2, PlayCircle, Volume2, ChevronDown, ChevronUp, Filter, Search, RotateCcw, Tag, AlertTriangle, Download, Upload, CheckCircle2 } from 'lucide-react';
 import { useRecitationStore } from '../store/recitationStore';
-import { OriginalItem, updateItemCategory, getAllCategories } from '../utils/storageUtils';
+import { OriginalItem, updateItemCategory, getAllCategories, createBackup, parseBackup, restoreBackup } from '../utils/storageUtils';
 import { MarkdownContent } from './MarkdownContent';
 
 interface OriginalListProps {
@@ -27,7 +27,78 @@ export function OriginalList({ onSelect, onViewDetail, onEditDetail, onViewCateg
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [categoryDropdownId, setCategoryDropdownId] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [backupMessage, setBackupMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleExportBackup = async () => {
+    try {
+      const data = await createBackup();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `ibei-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setBackupMessage({
+        type: 'success',
+        text: `已导出 ${data.originals.length} 条原文、${data.history.length} 条练习记录`,
+      });
+    } catch {
+      setBackupMessage({ type: 'error', text: '导出备份失败，请重试' });
+    }
+  };
+
+  const handleImportBackup = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const data = parseBackup(await file.text());
+      await restoreBackup(data, 'merge');
+      event.target.value = '';
+      window.location.reload();
+    } catch (error) {
+      setBackupMessage({
+        type: 'error',
+        text: error instanceof Error ? error.message : '导入备份失败，请检查文件',
+      });
+      event.target.value = '';
+    }
+  };
+
+  const backupActions = (
+    <div className="flex items-center gap-2">
+      <button
+        onClick={handleExportBackup}
+        className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm text-gray-600 border border-gray-200 hover:bg-gray-50 hover:text-primary-600 transition-colors"
+        title="导出备份"
+        aria-label="导出备份"
+      >
+        <Download className="w-4 h-4" />
+        导出备份
+      </button>
+      <button
+        onClick={() => fileInputRef.current?.click()}
+        className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm text-gray-600 border border-gray-200 hover:bg-gray-50 hover:text-primary-600 transition-colors"
+        title="导入备份"
+        aria-label="导入备份"
+      >
+        <Upload className="w-4 h-4" />
+        导入备份
+      </button>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/json,.json"
+        className="hidden"
+        onChange={handleImportBackup}
+      />
+    </div>
+  );
 
   // 点击外部关闭分类下拉菜单
   useEffect(() => {
@@ -91,7 +162,7 @@ export function OriginalList({ onSelect, onViewDetail, onEditDetail, onViewCateg
     // 朗读前去除 HTML 标签和 Markdown 标记
     const cleanText = content
       .replace(/<[^>]+>/g, '')
-      .replace(/[#*>`\-_\[\]\(\)!]/g, '');
+      .replace(/[#*>`\-_[\]()!]/g, '');
     const utterance = new SpeechSynthesisUtterance(cleanText);
     utterance.lang = 'zh-CN';
     utterance.rate = 0.9;
@@ -122,6 +193,23 @@ export function OriginalList({ onSelect, onViewDetail, onEditDetail, onViewCateg
   
   return (
     <div>
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-lg font-semibold text-gray-900">原文库</h2>
+        {backupActions}
+      </div>
+
+      {backupMessage && (
+        <div className={`mb-4 flex items-center gap-2 px-3 py-2 rounded-lg border text-sm ${
+          backupMessage.type === 'success'
+            ? 'bg-green-50 border-green-200 text-green-700'
+            : 'bg-red-50 border-red-200 text-red-700'
+        }`}>
+          {backupMessage.type === 'success' && <CheckCircle2 className="w-4 h-4 flex-shrink-0" />}
+          <span>{backupMessage.text}</span>
+          <button onClick={() => setBackupMessage(null)} className="ml-auto opacity-60 hover:opacity-100" aria-label="关闭提示">×</button>
+        </div>
+      )}
+
       {originals.length === 0 ? (
         <div className="card text-center py-12">
           <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">

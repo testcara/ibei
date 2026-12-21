@@ -1,15 +1,4 @@
 import { Scores, Grade } from './textAnalyzer';
-import {
-  initFileStorage,
-  isUsingFileSystem,
-  fsLoadOriginals,
-  fsLoadHistory,
-  fsLoadLastOriginal,
-  fsSaveOriginals,
-  fsSaveHistory,
-  fsSaveLastOriginal,
-  getCurrentDirectoryName,
-} from './fileStorageUtils';
 
 export interface SyncRecord {
   id: string;
@@ -170,94 +159,156 @@ function getDB(): Promise<IDBDatabase> {
 }
 
 export async function initStorage(): Promise<void> {
-  // 优先尝试从文件系统加载
-  const fsActive = await initFileStorage();
+  try {
+    const db = await getDB();
+    await migrateFromLocalStorage(db);
 
-  if (fsActive) {
-    // 从文件系统加载数据到内存缓存
-    const [originals, history, lastOriginal] = await Promise.all([
-      fsLoadOriginals(),
-      fsLoadHistory(),
-      fsLoadLastOriginal(),
+    const [originals, history] = await Promise.all([
+      storeGetAll<OriginalItem>(db, STORE_ORIGINALS),
+      storeGetAll<SyncRecord>(db, STORE_HISTORY),
     ]);
+
     originalsCache = originals;
     historyCache = history;
-    lastOriginalCache = lastOriginal;
-    return;
+
+    try {
+      const result = await new Promise<{ key: string; value: string } | undefined>((resolve, reject) => {
+        const request = getStore(db, STORE_SETTINGS, 'readonly').get(SETTINGS_KEY_LAST_ORIGINAL);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      lastOriginalCache = result?.value ?? '';
+    } catch {
+      lastOriginalCache = '';
+    }
+  } catch (error) {
+    console.error('[Storage] 初始化失败，使用空数据', error);
+    originalsCache ??= [];
+    historyCache ??= [];
+    lastOriginalCache ??= '';
   }
+}
 
-  // 回退到 IndexedDB
+// ============ 持久化与备份 ============
+
+export interface BackupData {
+  version: number;
+  exportedAt: string;
+  originals: OriginalItem[];
+  history: SyncRecord[];
+  lastOriginal?: string;
+}
+
+/** 向浏览器申请持久化存储，降低站点数据被自动清理的概率 */
+export async function requestPersistentStorage(): Promise<boolean> {
+  if (typeof navigator === 'undefined' || !navigator.storage?.persist) return false;
+  try {
+    if (await navigator.storage.persisted?.()) return true;
+    return await navigator.storage.persist();
+  } catch {
+    return false;
+  }
+}
+
+/** 从 IndexedDB 读取完整数据，生成备份对象 */
+export async function createBackup(): Promise<BackupData> {
   const db = await getDB();
-  await migrateFromLocalStorage(db);
-
-  // 加载到内存缓存
   const [originals, history] = await Promise.all([
     storeGetAll<OriginalItem>(db, STORE_ORIGINALS),
     storeGetAll<SyncRecord>(db, STORE_HISTORY),
   ]);
 
-  originalsCache = originals;
-  historyCache = history;
+  return {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    originals,
+    history,
+    lastOriginal: getLastOriginal(),
+  };
+}
 
-  // 加载 last_original
+/** 解析并校验备份文本 */
+export function parseBackup(text: string): BackupData {
+  let data: unknown;
   try {
-    const result = await new Promise<{ key: string; value: string } | undefined>((resolve, reject) => {
-      const request = getStore(db, STORE_SETTINGS, 'readonly').get(SETTINGS_KEY_LAST_ORIGINAL);
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    lastOriginalCache = result?.value ?? '';
+    data = JSON.parse(text);
   } catch {
-    lastOriginalCache = '';
+    throw new Error('备份文件不是有效的 JSON');
   }
-}
 
-// 获取当前存储模式信息（同步，用于 UI 渲染）
-export function getStorageInfo(): { mode: 'file' | 'browser'; dirName?: string } {
-  if (isUsingFileSystem()) {
-    return { mode: 'file', dirName: getCurrentDirectoryName() };
+  if (!data || typeof data !== 'object') {
+    throw new Error('备份文件格式不正确');
   }
-  return { mode: 'browser' };
-}
 
-// 获取存储目录名
-export function getStorageDirName(): string {
-  return getCurrentDirectoryName();
-}
-
-// 文件系统后端：刷新全量数据到目录文件
-async function flushOriginalsToFS(): Promise<void> {
-  if (isUsingFileSystem() && originalsCache) {
-    await fsSaveOriginals(originalsCache);
+  const raw = data as Partial<BackupData>;
+  if (!Array.isArray(raw.originals) || !Array.isArray(raw.history)) {
+    throw new Error('备份文件缺少原文库或历史记录');
   }
+
+  const originals = raw.originals.filter(
+    (item): item is OriginalItem =>
+      !!item && typeof item.id === 'string' && typeof item.content === 'string'
+  );
+  const history = raw.history.filter(
+    (item): item is SyncRecord =>
+      !!item && typeof item.id === 'string' && typeof item.original === 'string' && !!item.scores
+  );
+
+  return {
+    version: typeof raw.version === 'number' ? raw.version : 1,
+    exportedAt: typeof raw.exportedAt === 'string' ? raw.exportedAt : '',
+    originals,
+    history,
+    lastOriginal: typeof raw.lastOriginal === 'string' ? raw.lastOriginal : undefined,
+  };
 }
 
-async function flushHistoryToFS(): Promise<void> {
-  if (isUsingFileSystem() && historyCache) {
-    await fsSaveHistory(historyCache);
+/** 用给定列表完整替换历史记录（保留 id） */
+export async function replaceAllHistory(items: SyncRecord[]): Promise<void> {
+  historyCache = items;
+  const db = await getDB();
+  await storeClear(db, STORE_HISTORY);
+  await Promise.all(items.map((item) => storePut(db, STORE_HISTORY, item)));
+}
+
+/** 恢复备份。merge 按 id 合并，replace 完整覆盖 */
+export async function restoreBackup(
+  data: BackupData,
+  mode: 'merge' | 'replace' = 'merge'
+): Promise<{ originals: number; history: number }> {
+  if (mode === 'replace') {
+    saveToLocal(data.originals);
+    await replaceAllHistory(data.history);
+    if (data.lastOriginal !== undefined) saveLastOriginal(data.lastOriginal);
+    return { originals: data.originals.length, history: data.history.length };
   }
-}
 
-async function flushLastOriginalToFS(): Promise<void> {
-  if (isUsingFileSystem() && lastOriginalCache !== null) {
-    await fsSaveLastOriginal(lastOriginalCache);
+  const existingOriginals = getOriginals();
+  const byId = new Map(existingOriginals.map((item) => [item.id, item]));
+  for (const item of data.originals) {
+    const current = byId.get(item.id);
+    if (!current || (item.updatedAt ?? 0) > (current.updatedAt ?? 0)) {
+      byId.set(item.id, item);
+    }
   }
-}
+  const mergedOriginals = Array.from(byId.values());
+  saveToLocal(mergedOriginals);
 
-// 通用写后刷新：IndexedDB 写入 + 文件系统同步
-async function persistWithFS<T>(
-  dbOp: () => Promise<void>,
-  fsOp: () => Promise<void>
-): Promise<void> {
-  // IndexedDB 总是写入作为备份
-  dbOp().catch(() => {});
-  // 文件系统写入（如果激活）
-  fsOp().catch(() => {});
-}
+  const existingHistory = getHistory();
+  const historyById = new Map(existingHistory.map((item) => [item.id, item]));
+  for (const item of data.history) {
+    historyById.set(item.id, item);
+  }
+  const mergedHistory = Array.from(historyById.values())
+    .sort((a, b) => b.timestamp - a.timestamp)
+    .slice(0, 20);
+  await replaceAllHistory(mergedHistory);
 
-// 重建 IndexedDB 承诺（切换存储后端后需要）
-function resetDB(): void {
-  dbPromise = null;
+  if (data.lastOriginal && !getLastOriginal()) {
+    saveLastOriginal(data.lastOriginal);
+  }
+
+  return { originals: mergedOriginals.length, history: mergedHistory.length };
 }
 
 export function generateId(): string {
@@ -282,7 +333,6 @@ export function saveHistory(record: Omit<SyncRecord, 'id'>): void {
 
   // 双写：IndexedDB + 文件系统
   getDB().then(db => storePut(db, STORE_HISTORY, newRecord)).catch(() => {});
-  flushHistoryToFS();
 }
 
 export function getHistory(): SyncRecord[] {
@@ -301,13 +351,11 @@ export async function deleteHistory(id: string): Promise<void> {
     historyCache = historyCache.filter(r => r.id !== id);
   }
   getDB().then(db => storeDelete(db, STORE_HISTORY, id)).catch(() => {});
-  flushHistoryToFS();
 }
 
 export async function clearAllHistory(): Promise<void> {
   historyCache = [];
   getDB().then(db => storeClear(db, STORE_HISTORY)).catch(() => {});
-  flushHistoryToFS();
 }
 
 export function saveLastOriginal(original: string): void {
@@ -315,7 +363,6 @@ export function saveLastOriginal(original: string): void {
   getDB().then(db => 
     storePut(db, STORE_SETTINGS, { key: SETTINGS_KEY_LAST_ORIGINAL, value: original })
   ).catch(() => {});
-  flushLastOriginalToFS();
 }
 
 export function getLastOriginal(): string {
@@ -335,7 +382,6 @@ export function saveOriginal(item: OriginalItem): void {
     originalsCache.unshift(item);
   }
   getDB().then(db => storePut(db, STORE_ORIGINALS, item)).catch(() => {});
-  flushOriginalsToFS();
 }
 
 export function getOriginals(): OriginalItem[] {
@@ -347,7 +393,6 @@ export function deleteOriginal(id: string): void {
     originalsCache = originalsCache.filter(item => item.id !== id);
   }
   getDB().then(db => storeDelete(db, STORE_ORIGINALS, id)).catch(() => {});
-  flushOriginalsToFS();
 }
 
 export function getOriginalById(id: string): OriginalItem | undefined {
@@ -360,7 +405,6 @@ export function saveToLocal(items: OriginalItem[]): void {
     await storeClear(db, STORE_ORIGINALS);
     await Promise.all(items.map(item => storePut(db, STORE_ORIGINALS, item)));
   }).catch(() => {});
-  flushOriginalsToFS();
 }
 
 export function loadFromLocal(): OriginalItem[] {
@@ -370,7 +414,6 @@ export function loadFromLocal(): OriginalItem[] {
 export function clearLocal(): void {
   originalsCache = [];
   getDB().then(db => storeClear(db, STORE_ORIGINALS)).catch(() => {});
-  flushOriginalsToFS();
 }
 
 export function getCategories(): string[] {
@@ -443,9 +486,8 @@ export function upsertOriginalByContent(content: string, score: number): Origina
   const trimmed = content.trim();
   if (!trimmed) return getOriginals();
 
-  if (!originalsCache) {
-    originalsCache = [];
-  }
+  // 存储尚未初始化时不要从空列表开始写，避免覆盖已有数据
+  if (!originalsCache) return getOriginals();
   const list = originalsCache;
   const existing = list.find(i => i.content.trim() === trimmed);
 
@@ -470,21 +512,4 @@ export function upsertOriginalByContent(content: string, score: number): Origina
     saveOriginal(newItem);
     return [newItem, ...list];
   }
-}
-
-// ============ 存储后端切换 ============
-
-import { switchToDirectory, switchToBrowser } from './fileStorageUtils';
-
-export async function useFileStorage(): Promise<string> {
-  const dirName = await switchToDirectory();
-  // 把当前 IndexedDB 中的数据写入文件目录
-  if (originalsCache) await fsSaveOriginals(originalsCache);
-  if (historyCache) await fsSaveHistory(historyCache);
-  if (lastOriginalCache !== null) await fsSaveLastOriginal(lastOriginalCache);
-  return dirName;
-}
-
-export async function useBrowserStorage(): Promise<void> {
-  await switchToBrowser();
 }

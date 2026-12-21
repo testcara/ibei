@@ -45,7 +45,7 @@ describe('speechRecognition', () => {
     });
 
     it('localStorage 中无效的旧值回退到 chinese', () => {
-      localStorage.setItem('speech_mode', 'remote');
+      localStorage.setItem('speech_mode', 'invalid');
       expect(getDefaultSpeechMode()).toBe('chinese');
     });
   });

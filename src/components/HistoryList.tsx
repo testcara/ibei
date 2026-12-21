@@ -138,7 +138,7 @@ function HistoryItem({ record, onLoad, onDelete }: HistoryItemProps) {
 }
 
 export function HistoryList() {
-  const { history, loadHistory, deleteRecord, clearHistory } = useRecitationStore();
+  const { history, deleteRecord, clearHistory } = useRecitationStore();
   
   const handleLoadRecord = (record: SyncRecord) => {
     const store = useRecitationStore.getState();

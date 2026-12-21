@@ -1,6 +1,5 @@
-import { Trophy, AlertCircle, XCircle, ArrowRight, AlertTriangle, MinusCircle, TrendingUp } from 'lucide-react';
+import { Trophy, TrendingUp } from 'lucide-react';
 import { useRecitationStore } from '../store/recitationStore';
-import { Problem } from '../utils/textAnalyzer';
 
 const gradeConfig = {
   excellent: {
@@ -37,15 +36,6 @@ const gradeConfig = {
   }
 };
 
-const problemTypeConfig: Record<string, { icon: typeof MinusCircle; color: string; bg: string; label: string }> = {
-  missing: { icon: MinusCircle, color: 'text-danger-500', bg: 'bg-danger-50', label: '遗漏' },
-  error: { icon: XCircle, color: 'text-danger-600', bg: 'bg-danger-100', label: '错误' },
-  order: { icon: ArrowRight, color: 'text-warning-500', bg: 'bg-warning-50', label: '顺序错误' },
-  unclear: { icon: AlertCircle, color: 'text-warning-600', bg: 'bg-warning-100', label: '表达不清' },
-  redundant: { icon: AlertTriangle, color: 'text-primary-500', bg: 'bg-primary-50', label: '冗余' },
-  incomplete: { icon: AlertCircle, color: 'text-danger-500', bg: 'bg-danger-50', label: '不完整' },
-};
-
 const scoreItems = [
   { key: 'coverage', label: '内容覆盖', weight: '50%', color: 'bg-blue-500' },
   { key: 'accuracy', label: '表达准确', weight: '30%', color: 'bg-purple-500' },
@@ -60,30 +50,6 @@ export function EvaluationResult() {
   const { scores, grade } = evaluation;
   const gradeInfo = gradeConfig[grade];
   
-  const renderProblem = (problem: Problem, index: number) => {
-    const config = problemTypeConfig[problem.type] || problemTypeConfig.missing;
-    const Icon = config.icon;
-    
-    return (
-      <div
-        key={index}
-        className={`flex items-start gap-3 p-3 rounded-lg ${config.bg} animate-slide-up`}
-        style={{ animationDelay: `${index * 0.1}s` }}
-      >
-        <Icon className={`w-5 h-5 ${config.color} flex-shrink-0 mt-0.5`} />
-        <div className="flex-1">
-          <div className="flex items-center gap-2">
-            <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${config.bg} ${config.color}`}>
-              {config.label}
-            </span>
-            <span className="text-xs text-gray-500">{problem.location}</span>
-          </div>
-          <p className="text-sm text-gray-700 mt-1">{problem.description}</p>
-        </div>
-      </div>
-    );
-  };
-
   // 分数趋势 sparkline
   const renderAttemptTrend = () => {
     if (attempts.length < 2) return null;

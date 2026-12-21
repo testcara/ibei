@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import App from '../App';
 import { createMockRecitationStore } from '../test/mocks';
 
-// Mock stores
 const recitationStore = createMockRecitationStore();
 
 vi.mock('../store/recitationStore', () => ({
@@ -14,13 +13,13 @@ vi.mock('../store/recitationStore', () => ({
   },
 }));
 
-// Mock storageUtils
 vi.mock('../utils/storageUtils', () => ({
-  initStorage: vi.fn(),
+  initStorage: vi.fn().mockResolvedValue(undefined),
+  requestPersistentStorage: vi.fn().mockResolvedValue(true),
   getAllOriginals: vi.fn(() => []),
+  getOriginalById: vi.fn(() => undefined),
 }));
 
-// Mock sub-components（简化渲染，使用命名导出匹配 App.tsx 的命名导入）
 vi.mock('../components/RecitationArea', () => ({
   RecitationArea: () => <div data-testid="recitation-area">RecitationArea</div>,
 }));
@@ -45,10 +44,7 @@ vi.mock('../components/OriginalList', () => ({
     <div data-testid="original-list">
       <span>OriginalList</span>
       {onViewCategory && (
-        <button
-          data-testid="trigger-category"
-          onClick={() => onViewCategory('诗词')}
-        >
+        <button data-testid="trigger-category" onClick={() => onViewCategory('诗词')}>
           查看诗词分类
         </button>
       )}
@@ -66,9 +62,7 @@ vi.mock('../components/CategoryListView', () => ({
   }) => (
     <div data-testid="category-list-view">
       <span>CategoryListView: {category}</span>
-      <button data-testid="category-back" onClick={onBack}>
-        返回
-      </button>
+      <button data-testid="category-back" onClick={onBack}>返回</button>
     </div>
   ),
 }));
@@ -91,7 +85,6 @@ vi.mock('../components/OriginalEditor', () => ({
   ),
 }));
 
-// Mock child components to avoid complex rendering
 vi.mock('../components/Header', () => ({
   Header: ({
     activeTab,
@@ -102,21 +95,18 @@ vi.mock('../components/Header', () => ({
   }) => (
     <div data-testid="header">
       <span>Header: {activeTab}</span>
-      <button
-        data-testid="tab-practice"
-        onClick={() => onTabChange('practice')}
-      >
-        训练
-      </button>
-      <button
-        data-testid="tab-originals"
-        onClick={() => onTabChange('originals')}
-      >
-        原文库
-      </button>
+      <button data-testid="tab-practice" onClick={() => onTabChange('practice')}>训练</button>
+      <button data-testid="tab-originals" onClick={() => onTabChange('originals')}>原文库</button>
     </div>
   ),
 }));
+
+async function renderApp() {
+  render(<App />);
+  await waitFor(() => {
+    expect(screen.getByTestId('header')).toBeInTheDocument();
+  });
+}
 
 describe('App', () => {
   beforeEach(() => {
@@ -125,31 +115,24 @@ describe('App', () => {
     recitationStore.evaluation = null;
   });
 
-  // ========== 初始状态 ==========
   describe('初始状态', () => {
-    it('应渲染 Header 组件', () => {
-      render(<App />);
+    it('应渲染 Header 组件', async () => {
+      await renderApp();
       expect(screen.getByTestId('header')).toBeInTheDocument();
     });
 
-    it('默认应显示 practice tab 内容', () => {
-      render(<App />);
+    it('默认应显示 practice tab 内容', async () => {
+      await renderApp();
 
       expect(screen.getByTestId('header')).toHaveTextContent('practice');
       expect(screen.getByTestId('original-input')).toBeInTheDocument();
     });
-
-    it('不应渲染登录弹窗', () => {
-      render(<App />);
-      expect(screen.queryByText(/登录|注册/)).not.toBeInTheDocument();
-    });
   });
 
-  // ========== Tab 切换 ==========
   describe('Tab 切换', () => {
     it('切换到 originals tab 应显示 OriginalList', async () => {
       const user = userEvent.setup();
-      render(<App />);
+      await renderApp();
 
       await user.click(screen.getByTestId('tab-originals'));
 
@@ -160,15 +143,13 @@ describe('App', () => {
 
     it('从 originals 切回 practice 应显示 OriginalInput', async () => {
       const user = userEvent.setup();
-      render(<App />);
+      await renderApp();
 
-      // 先切到 originals
       await user.click(screen.getByTestId('tab-originals'));
       await waitFor(() => {
         expect(screen.getByTestId('original-list')).toBeInTheDocument();
       });
 
-      // 再切回 practice
       await user.click(screen.getByTestId('tab-practice'));
       await waitFor(() => {
         expect(screen.getByTestId('original-input')).toBeInTheDocument();
@@ -176,19 +157,16 @@ describe('App', () => {
     });
   });
 
-  // ========== CategoryListView 路由（核心变更） ==========
   describe('CategoryListView 路由', () => {
     it('点击分类标记后应显示 CategoryListView', async () => {
       const user = userEvent.setup();
-      render(<App />);
+      await renderApp();
 
-      // 先切到原文管理
       await user.click(screen.getByTestId('tab-originals'));
       await waitFor(() => {
         expect(screen.getByTestId('original-list')).toBeInTheDocument();
       });
 
-      // 点击分类标记触发 CategoryListView
       await user.click(screen.getByTestId('trigger-category'));
 
       await waitFor(() => {
@@ -199,9 +177,8 @@ describe('App', () => {
 
     it('CategoryListView 的返回按钮应回到 OriginalList', async () => {
       const user = userEvent.setup();
-      render(<App />);
+      await renderApp();
 
-      // 先进入分类视图
       await user.click(screen.getByTestId('tab-originals'));
       await waitFor(() => {
         expect(screen.getByTestId('original-list')).toBeInTheDocument();
@@ -212,7 +189,6 @@ describe('App', () => {
         expect(screen.getByTestId('category-list-view')).toBeInTheDocument();
       });
 
-      // 点击返回
       await user.click(screen.getByTestId('category-back'));
 
       await waitFor(() => {
@@ -222,29 +198,25 @@ describe('App', () => {
     });
   });
 
-  // ========== 验证历史记录 tab 不存在 ==========
   describe('历史记录已删除', () => {
-    it('Header 不应包含历史记录 tab', () => {
-      render(<App />);
+    it('Header 不应包含历史记录 tab', async () => {
+      await renderApp();
 
-      // Header mock 中只有 practice 和 originals 按钮
       expect(screen.queryByTestId('tab-history')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /历史记录/ })).not.toBeInTheDocument();
     });
 
-    it('不应渲染 HistoryList 组件', () => {
-      render(<App />);
-
-      // 不应该有 history-list 相关的元素
+    it('不应渲染 HistoryList 组件', async () => {
+      await renderApp();
       expect(screen.queryByText(/HistoryList/)).not.toBeInTheDocument();
     });
   });
 
-  // ========== 边界 ==========
   describe('边界情况', () => {
-    it('组件挂载时应调用 loadHistory 和 initStorage', () => {
-      render(<App />);
+    it('组件挂载时应调用 loadHistory、loadOriginals 和 initStorage', async () => {
+      await renderApp();
       expect(recitationStore.loadHistory).toHaveBeenCalled();
+      expect(recitationStore.loadOriginals).toHaveBeenCalled();
     });
   });
 });

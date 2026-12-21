@@ -60,7 +60,7 @@ export class PunctuationInserter {
   /**
    * 根据停顿历史决定在当前位置插入什么标点
    */
-  suggestPunctuation(textLength: number): string {
+  suggestPunctuation(): string {
     if (this.pendingPauses.length === 0) return '';
     
     const lastPause = this.pendingPauses[this.pendingPauses.length - 1];
@@ -229,7 +229,7 @@ export class PunctuationInserter {
     // 按比例映射标点位置
     const ratio = transcript.length / original.length;
     let result = '';
-    let addedIndices = new Set<number>();
+    const addedIndices = new Set<number>();
     
     for (const { index: origIndex, char } of origPunctPositions) {
       const targetPos = Math.round(origIndex * ratio);

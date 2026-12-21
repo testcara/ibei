@@ -1,5 +1,4 @@
 import { BookOpen, Brain, FileText } from 'lucide-react';
-import { StorageSettings } from './StorageSettings';
 
 interface HeaderProps {
   activeTab: 'practice' | 'originals';
@@ -46,9 +45,7 @@ export function Header({ activeTab, onTabChange }: HeaderProps) {
             </button>
           </nav>
 
-          <div className="flex items-center gap-3">
-            <StorageSettings />
-          </div>
+          <div className="w-24" aria-hidden="true" />
         </div>
       </div>
     </header>

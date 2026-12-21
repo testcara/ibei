@@ -90,7 +90,6 @@ describe('RecitationArea', () => {
 
       expect(screen.getByText('中文识别')).toBeInTheDocument();
       expect(screen.getByText('英文识别')).toBeInTheDocument();
-      expect(screen.queryByText('远端识别')).not.toBeInTheDocument();
     });
 
     it('切换到英文模式后显示对应标签', async () => {

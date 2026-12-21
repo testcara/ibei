@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { OriginalList } from '../OriginalList';
 import { mockOriginals, createMockRecitationStore, createOriginalItem } from '../../test/mocks';
@@ -18,11 +18,17 @@ vi.mock('../../store/recitationStore', () => ({
 const mockUpdateItemCategory = vi.fn();
 const mockGetAllCategories = vi.fn(() => ['诗词', '散文', '古文']);
 const mockInitStorage = vi.fn();
+const mockCreateBackup = vi.fn();
+const mockParseBackup = vi.fn();
+const mockRestoreBackup = vi.fn();
 
 vi.mock('../../utils/storageUtils', () => ({
   updateItemCategory: (...args: unknown[]) => mockUpdateItemCategory(...args),
   getAllCategories: () => mockGetAllCategories(),
   initStorage: () => mockInitStorage(),
+  createBackup: (...args: unknown[]) => mockCreateBackup(...args),
+  parseBackup: (...args: unknown[]) => mockParseBackup(...args),
+  restoreBackup: (...args: unknown[]) => mockRestoreBackup(...args),
 }));
 
 // Mock OriginalEditor（简化，使用命名导出匹配 OriginalList 的命名导入）
@@ -52,6 +58,78 @@ describe('OriginalList', () => {
     vi.clearAllMocks();
     recitationStore.originals = [...mockOriginals];
     mockGetAllCategories.mockReturnValue(['诗词', '散文', '古文']);
+    vi.stubGlobal('URL', {
+      createObjectURL: vi.fn(() => 'blob:test'),
+      revokeObjectURL: vi.fn(),
+    });
+    vi.stubGlobal('location', { reload: vi.fn() });
+    Object.defineProperty(File.prototype, 'text', {
+      value: vi.fn().mockResolvedValue('{}'),
+      configurable: true,
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // ========== 备份 ==========
+  describe('备份', () => {
+    it('应显示导出备份和导入备份按钮', () => {
+      render(<OriginalList {...defaultProps} />);
+
+      expect(screen.getByRole('button', { name: '导出备份' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '导入备份' })).toBeInTheDocument();
+    });
+
+    it('原文为空时仍显示备份按钮', () => {
+      recitationStore.originals = [];
+      render(<OriginalList {...defaultProps} />);
+
+      expect(screen.getByRole('button', { name: '导出备份' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '导入备份' })).toBeInTheDocument();
+    });
+
+    it('点击导出备份应生成 JSON 文件并提示数量', async () => {
+      const user = userEvent.setup();
+      mockCreateBackup.mockResolvedValue({
+        version: 1,
+        exportedAt: '2026-01-01T00:00:00.000Z',
+        originals: [{ id: '1', title: 'A', content: 'a' }],
+        history: [],
+      });
+      render(<OriginalList {...defaultProps} />);
+
+      await user.click(screen.getByRole('button', { name: '导出备份' }));
+
+      await waitFor(() => {
+        expect(screen.getByText(/已导出 1 条原文、0 条练习记录/)).toBeInTheDocument();
+      });
+      expect(URL.createObjectURL).toHaveBeenCalled();
+    });
+
+    it('导入备份应解析文件、恢复数据并刷新页面', async () => {
+      const user = userEvent.setup();
+      const backup = {
+        version: 1,
+        exportedAt: '2026-01-01T00:00:00.000Z',
+        originals: [{ id: '1', title: 'A', content: 'a' }],
+        history: [],
+      };
+      mockParseBackup.mockReturnValue(backup);
+      mockRestoreBackup.mockResolvedValue({ originals: 1, history: 0 });
+      render(<OriginalList {...defaultProps} />);
+
+      const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+      const file = new File(['{}'], 'backup.json', { type: 'application/json' });
+      await user.upload(input, file);
+
+      await waitFor(() => {
+        expect(mockParseBackup).toHaveBeenCalled();
+        expect(mockRestoreBackup).toHaveBeenCalledWith(backup, 'merge');
+        expect(window.location.reload).toHaveBeenCalled();
+      });
+    });
   });
 
   // ========== 分类标记拆分 ==========

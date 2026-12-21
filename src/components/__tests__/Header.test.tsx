@@ -3,10 +3,6 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Header } from '../Header';
 
-vi.mock('../StorageSettings', () => ({
-  StorageSettings: () => <div data-testid="storage-settings">StorageSettings</div>,
-}));
-
 describe('Header', () => {
   const onTabChange = vi.fn();
 
@@ -57,19 +53,11 @@ describe('Header', () => {
     });
   });
 
-  describe('无登录入口', () => {
-    it('不应显示"登录/注册"按钮', () => {
+  describe('不显示原文库专属功能', () => {
+    it('不应显示导出/导入备份按钮', () => {
       render(<Header activeTab="practice" onTabChange={onTabChange} />);
 
-      expect(screen.queryByRole('button', { name: /登录|注册|退出登录/ })).not.toBeInTheDocument();
-    });
-  });
-
-  describe('StorageSettings', () => {
-    it('应渲染 StorageSettings 组件', () => {
-      render(<Header activeTab="practice" onTabChange={onTabChange} />);
-
-      expect(screen.getByTestId('storage-settings')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /导出备份|导入备份/ })).not.toBeInTheDocument();
     });
   });
 });

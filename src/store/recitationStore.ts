@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { EvaluationResult } from '../utils/textAnalyzer';
 import { evaluateRecitation } from '../utils/textAnalyzer';
-import { loadHistory, saveHistory, deleteHistory, clearAllHistory, SyncRecord, saveToLocal, loadFromLocal, clearLocal, OriginalItem, upsertOriginalByContent, getOriginals } from '../utils/storageUtils';
+import { loadHistory, saveHistory, deleteHistory, clearAllHistory, SyncRecord, saveOriginal, deleteOriginal, loadFromLocal, clearLocal, OriginalItem, upsertOriginalByContent } from '../utils/storageUtils';
 
 export interface AttemptRecord {
   score: number;
@@ -228,7 +228,7 @@ export const useRecitationStore = create<RecitationStore>()((set, get) => ({
         };
         const updated = [...get().originals, newItem];
         set({ originals: updated });
-        saveToLocal(updated);
+        saveOriginal(newItem);
       },
 
       removeOriginal: (id: string) => {
@@ -237,7 +237,7 @@ export const useRecitationStore = create<RecitationStore>()((set, get) => ({
         if (updated.length === 0) {
           clearLocal();
         } else {
-          saveToLocal(updated);
+          deleteOriginal(id);
         }
       },
 

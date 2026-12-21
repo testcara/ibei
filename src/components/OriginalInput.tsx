@@ -237,8 +237,8 @@ export function OriginalInput() {
       
       <div className="mt-4 p-3 bg-primary-50 rounded-lg flex-shrink-0">
         <p className="text-sm text-primary-700">
-          💡 提示：输入原文后，系统会自动保存到本地，下次打开时会自动加载。<br />
-          ⚠️ 原文包含英文单词时（如 Pod, API），语音识别会将其音译为中文，请手动修正英文部分以获得准确评分。
+          💡 提示：这里输入的原文仅在当前页面有效，需要长期保存请到「原文库」新增。<br />
+          ⚠️ 语音识别不支持中英混合：请在右侧选择纯中文或纯英文模式，原文与背诵内容保持一致语言以获得准确评分。
         </p>
       </div>
     </div>

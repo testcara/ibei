@@ -61,7 +61,7 @@ function bigrams(text: string): Set<string> {
 /** 清理文本：去标点、去空格 */
 function cleanText(text: string): string {
   return text
-    .replace(/[\s\n\r，。！？；：、""''（）《》【】\[\]{}…—\-]/g, '')
+    .replace(/[\s\n\r，。！？；：、""''（）《》【】[\]{}…—-]/g, '')
     .trim();
 }
 
